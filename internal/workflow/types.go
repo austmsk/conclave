@@ -43,7 +43,10 @@ type FeatureInput struct {
 }
 
 // SignalName is the signal a command arrives on: the command's own name,
-// so a signal names exactly one command.
+// so a signal names exactly one command. It is the wire name, not what
+// the owner types: /continue arrives on "retry", the name every run
+// already waiting in needs_attention listens on, so the rename needs no
+// workflow.GetVersion gate (github.CommandRetry).
 func SignalName(name github.CommandName) string {
 	return string(name)
 }
