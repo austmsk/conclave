@@ -447,6 +447,19 @@ func TestCommandInAppCommentTriggersNothing(t *testing.T) {
 	}
 }
 
+// TestContinueFromNonOwnerTriggersNothing sends both spellings of the
+// command from a stranger: neither is dispatched.
+func TestContinueFromNonOwnerTriggersNothing(t *testing.T) {
+	for _, body := range []string{"/continue", "/retry"} {
+		t.Run(body, func(t *testing.T) {
+			ignoredComment(t, func(e *githubtest.Event) {
+				e.CommentBody = body
+				e.CommentUserID, e.SenderID = 666, 666
+			}, "non_owner")
+		})
+	}
+}
+
 func TestWebhookAcksBeforeDispatch(t *testing.T) {
 	starter := &githubtest.FakeStarter{Block: make(chan struct{})}
 	h := newHarness(t, options{starter: starter})

@@ -4,11 +4,13 @@
 
 ## In one paragraph
 
-The owner can now steer a run from the issue. `/retry` from `needs_attention` re-checks the budget caps and continues in the phase the feature request left. It keeps every attempt and its cost, and a run that stopped during planning still waits for a fresh `/approve`. A command that doesn't fit the current status gets a reply and changes nothing. `/status` and `/help` answer, and `/revise` and `/ask` say they are not available in Milestone 1. Every owner command gets one row in a new append-only `commands` table, accepted or rejected, with its actor and the status it was decided in. One status comment on the issue is edited in place after every move. It names the status, the reason, any cap that was hit, the phase left, and the commands available. A command for an issue whose workflow has ended (`delivered`, `cancelled`, or never started) is answered by a short `ClosedCommandWorkflow` on the worker.
+The owner can now steer a run from the issue. `/continue` from `needs_attention` re-checks the budget caps and continues in the phase the feature request left. It keeps every attempt and its cost, and a run that stopped during planning still waits for a fresh `/approve`. A command that doesn't fit the current status gets a reply and changes nothing. `/status` and `/help` answer, and `/revise` and `/ask` say they are not available in Milestone 1. Every owner command gets one row in a new append-only `commands` table, accepted or rejected, with its actor and the status it was decided in. One status comment on the issue is edited in place after every move. It names the status, the reason, any cap that was hit, the phase left, and the commands available. A command for an issue whose workflow has ended (`delivered`, `cancelled`, or never started) is answered by a short `ClosedCommandWorkflow` on the worker.
+
+`/continue` was called `/retry` when this ticket merged. [Ticket M2-0](m2-0-continue-command.md) renamed what the owner types and reads. The code, the signal and the audit rows still say `retry`.
 
 ## Why it exists
 
-Ticket 8 routed every problem to `needs_attention` but left the owner with only `/cancel` as a way out, and dropped every other command silently. FR-S11 asks for `/status`, `/retry`, `/cancel` and `/help`. FR-S12 asks for a comment that explains what happened and the options left. FR-SEC10 asks for every command to be recorded with its actor and time. RL-9 is the lifecycle as the owner sees it: which commands are valid in each status, and what an invalid one does. RL-13 is why `/retry` is a compare-and-set move like every other.
+Ticket 8 routed every problem to `needs_attention` but left the owner with only `/cancel` as a way out, and dropped every other command silently. FR-S11 asks for `/status`, `/continue`, `/cancel` and `/help`. FR-S12 asks for a comment that explains what happened and the options left. FR-SEC10 asks for every command to be recorded with its actor and time. RL-9 is the lifecycle as the owner sees it: which commands are valid in each status, and what an invalid one does. RL-13 is why `/continue` is a compare-and-set move like every other.
 
 Three constraints shaped it:
 
@@ -21,7 +23,7 @@ Three constraints shaped it:
 **The version gate.** `FeatureWorkflow` reads `GetVersion("commands-8b", DefaultVersion, 1)` first, into `featureRun.v8b`.
 
 - With `v8b` false, the run behaves exactly as ticket 8: `onCommandV0` acts on `/approve` and `/cancel` only. It sends no replies, writes no audit rows and posts no status comment.
-- The child task workflow keeps the ID `<wf>/task/<taskID>` for its first run. A run resumed by `/retry` adds `/<ordinal>` (`featureRun.childID`).
+- The child task workflow keeps the ID `<wf>/task/<taskID>` for its first run. A run resumed by `/continue` adds `/<ordinal>` (`featureRun.childID`).
 
 **One command table.** `validCommands(status)` in `internal/workflow/signals.go` is the `ARCHITECTURE.md` table plus `/help` in every live status, in the table's order. `commandApplies` is membership in it. The gate, the `/help` reply and the status comment's command list all read this one function.
 
@@ -33,7 +35,7 @@ Three constraints shaped it:
 4. Otherwise `accept`:
    - `/approve` and `/cancel` set their latch, with row `accepted`. A second one while the first is pending is `rejected already_pending` and gets a reply saying so.
    - `/status` and `/help` reply, with row `accepted`.
-   - `/retry` is queued in `f.retries` and audited later, once its cap check has decided it.
+   - `/continue` is queued in `f.retries` and audited later, once its cap check has decided it.
 
 Decisions don't call activities. They append a `commandEvent` (the command's `activity.CommandRef`, a snapshot `RunView`, outcome, reason, reply kind) to `f.outbox`.
 
@@ -42,22 +44,22 @@ Decisions don't call activities. They append a `commandEvent` (the command's `ac
 - for a command: `RecordCommand`, then `ReplyToCommand` if a reply is due;
 - for a status refresh: `UpsertStatusComment`. A refresh that a later one in the outbox supersedes is skipped.
 
-These use `responseOptions`, with a 10-minute schedule-to-close. Failures are logged and never route the run. Every return of `FeatureWorkflow` calls `drain`, which refuses any `/retry` still queued (`refuseRetriesForCancel`: row `rejected cancelled`, decided in the status the run ends in, and a reply that the cancel takes precedence), then waits for the responder to finish. An accepted `/cancel`, or a `/help` just before Temporal cancels the workflow, therefore has its row before the workflow closes.
+These use `responseOptions`, with a 10-minute schedule-to-close. Failures are logged and never route the run. Every return of `FeatureWorkflow` calls `drain`, which refuses any `/continue` still queued (`refuseRetriesForCancel`: row `rejected cancelled`, decided in the status the run ends in, and a reply that the cancel takes precedence), then waits for the responder to finish. An accepted `/cancel`, or a `/help` just before Temporal cancels the workflow, therefore has its row before the workflow closes.
 
 **The status comment.** `transitionAs` records `Reason` and `PhaseLeft` when the move is to `needs_attention`, clears them on any other move, and queues `refreshStatus(f.view())`. So the comment follows every move. `UpsertStatusComment` (`internal/activity/comment.go`) finds the App's own comment carrying `conclave-status:<feature request ID>` and edits it, or creates it. The body comes from `statusComment` in `internal/activity/status.go`:
 
 - a header line;
 - the status, and in `needs_attention` the reason in words (`describeReason`, naming the cap and its config key) and the phase left;
-- the cap figures after a refused `/retry`;
+- the cap figures after a refused `/continue`;
 - the commands available, each in backticks;
 - the marker.
 
-**`/retry`.** Ticket 8's `awaitCancel` became `awaitOwner`. It waits for `/cancel` (which wins) or a queued `/retry`, and calls `retry` (`internal/workflow/retry.go`):
+**`/continue`.** Ticket 8's `awaitCancel` became `awaitOwner`. It waits for `/cancel` (which wins) or a queued `/continue`, and calls `retry` (`internal/workflow/retry.go`):
 
 1. **`CheckCaps`** reads `CostLedger.Spend` (settled plus reserved) against `Deps.RouterConfig.Budgets`. Spend at or over a cap counts as exceeded, and the feature request cap is named before the monthly one. While over, `overCap` queues a reply naming the cap, a row `rejected over_cap:<kind>`, and a status refresh carrying the figures. The run stays put, and `awaitOwner` waits again.
    - If the caps could not be read, `refuseRetry` replies `resume_failed`, records `rejected resume_failed`, and the run keeps waiting in `needs_attention`. A failed move back out of `needs_attention` takes the same path.
-   - If a `/cancel` arrived meanwhile, the `/retry` is `rejected cancelled` and told the cancel takes precedence.
-2. **`resume`** compare-and-sets `needs_attention → PhaseLeft` as `github:<actor>`, queues the row `accepted` (status `needs_attention`), and refuses any other `/retry` still queued (`not_valid`).
+   - If a `/cancel` arrived meanwhile, the `/continue` is `rejected cancelled` and told the cancel takes precedence.
+2. **`resume`** compare-and-sets `needs_attention → PhaseLeft` as `github:<actor>`, queues the row `accepted` (status `needs_attention`), and refuses any other `/continue` still queued (`not_valid`).
 3. **It returns the steps to run.**
    - From planning, the whole `planSteps` list again, with `f.approval` cleared. `Analyze` and `PostPlanComment` are idempotent, so they return the existing plan and comment, and the run waits for a new `/approve` (FR-S5).
    - From executing, `resumeExecute`:
@@ -67,7 +69,7 @@ These use `responseOptions`, with a 10-minute schedule-to-close. Failures are lo
 
 `run(ctx, steps)` is the same loop ticket 8 had, now re-enterable: each step does nothing when its status doesn't apply.
 
-**A `/cancel` whose close fails** leaves the status as it was, and `closeCancelled` waits for another `/cancel` (`awaitAnotherCancel`). `/retry` is still valid in that status, so the wait also wakes on a queued `/retry` and refuses it with the `cancelled` reply, rather than leaving it unread.
+**A `/cancel` whose close fails** leaves the status as it was, and `closeCancelled` waits for another `/cancel` (`awaitAnotherCancel`). `/continue` is still valid in that status, so the wait also wakes on a queued `/continue` and refuses it with the `cancelled` reply, rather than leaving it unread.
 
 **Terminal statuses.** `Dispatcher.dispatch` (`internal/github/dispatch.go`) handles a signal that returns `ErrNoWorkflow` by calling the new `WorkflowStarter.StartClosedCommand`. `cmd/server`'s `temporalStarter` starts `ClosedCommandWorkflow` under `ClosedCommandWorkflowID` (`command/<repoID>/<issue>/<commentID>`), reusable only after a failure (ALLOW_DUPLICATE_FAILED_ONLY, conflict policy FAIL). A redelivery while it runs, or after it completed, is logged `duplicate` and answered once; the first is logged `closed_run`. A redelivery after it failed starts it again. The workflow (`internal/workflow/closed.go`):
 
@@ -120,13 +122,13 @@ These use `responseOptions`, with a 10-minute schedule-to-close. Failures are lo
 - Terminal statuses: `TestClosedCommandWorkflow` covers delivered, `/revise` on delivered, cancelled, no run, and live-without-workflow. `TestClosedCommandWorkflowIgnores` covers a stranger and a comment its live run recorded. `TestClosedCommandRecordsItsOwnID` and `TestClosedCommandRerunAfterFailedReply` cover a re-run of a failed answer.
 - The dispatcher hands a no-workflow command to the closed-run workflow under the comment's ID, and a redelivery is a duplicate (github: `TestNoWorkflowStartsClosedCommand`). The starter reuses the ID only after a failure (`cmd/server`: `TestStartClosedCommand`).
 
-**`/retry`**
+**`/continue`**
 - After a raised cap, the run continues in executing at ordinal 2, and attempt 1 is intact (`TestRetryAfterCapRaised`).
 - Still over the cap, the run stays in `needs_attention`; the reply and the comment name the cap, and the row is `over_cap:feature_request` (`TestRetryStillOverCap`).
 - After a planning stop, the run waits for `/approve` with no task (`TestRetryFromPlanningWaitsForApprove`). An `/approve` accepted before an approval that failed doesn't carry over (`TestRetryAfterFailedApproveNeedsNewApprove`).
-- After a delivery stop, delivery is retried without a new attempt (`TestRetryAfterDeliverStop`). A second simultaneous `/retry` is refused, not saved (`TestSecondRetryRefusedAfterResume`).
-- A `/retry` whose cap check or move back fails is answered `resume_failed`, and the run keeps waiting and decides the next one afresh (`TestRetryResumeFailed`).
-- A `/retry` overtaken by a `/cancel` is answered, whether queued at the run's end or caught during its cap check (`TestRetryOvertakenByCancel`). So is one sent while a failed close waits for another `/cancel` (`TestRetryWhileCancelFailsIsAnswered`).
+- After a delivery stop, delivery is retried without a new attempt (`TestRetryAfterDeliverStop`). A second simultaneous `/continue` is refused, not saved (`TestSecondRetryRefusedAfterResume`).
+- A `/continue` whose cap check or move back fails is answered `resume_failed`, and the run keeps waiting and decides the next one afresh (`TestRetryResumeFailed`).
+- A `/continue` overtaken by a `/cancel` is answered, whether queued at the run's end or caught during its cap check (`TestRetryOvertakenByCancel`). So is one sent while a failed close waits for another `/cancel` (`TestRetryWhileCancelFailsIsAnswered`).
 - In the database, `ResumeTask` twice makes one transition, returns the same ordinal, and leaves the cost intact (activity: `TestResumeTaskTwice`). It refuses a running attempt or a cancelled task (`TestResumeTaskRefuses`). `CheckCaps` treats under as passing and at or over as exceeded, for each cap, in order (`TestCheckCaps`).
 
 **The status comment**
@@ -144,7 +146,7 @@ These use `responseOptions`, with a 10-minute schedule-to-close. Failures are lo
 
 ## Left open
 
-- **No v8b replay fixture.** No v8b history is captured; the existing fixtures cover the old path only. A capture mid-`/retry` with `CONCLAVE_CAPTURE_REPLAY=1` would need a second fixture file.
+- **No v8b replay fixture.** No v8b history is captured; the existing fixtures cover the old path only. A capture mid-`/continue` with `CONCLAVE_CAPTURE_REPLAY=1` would need a second fixture file.
 - **The cap digest goes stale.** A raised cap needs a worker restart. The plan body's `router.yaml` digest still names the file as it was at planning (decision 0013).
 - **`/revise` and `/ask`.** They wait for the planner (Milestone 4).
 - **Narrow audit gaps.** A command that lands in the instant between `drain` and the workflow's completion is not audited. The receiver's log keeps it.
@@ -153,9 +155,9 @@ These use `responseOptions`, with a 10-minute schedule-to-close. Failures are lo
 
 ## Check your understanding
 
-1. A `/retry` arrives while the feature request is still over its monthly cap. Name every row, comment and transition that results.
-2. Why does a run that stopped during planning wait for a fresh `/approve` after `/retry`, even if `/approve` had been accepted before the stop?
+1. A `/continue` arrives while the feature request is still over its monthly cap. Name every row, comment and transition that results.
+2. Why does a run that stopped during planning wait for a fresh `/approve` after `/continue`, even if `/approve` had been accepted before the stop?
 3. A `/cancel` arrives for an issue whose run is already `cancelled`. Trace it from the dispatcher to the audit row. What happens when GitHub redelivers it?
-4. Why is the audit row for `/retry` written after the cap check, while `/approve`'s is written at receipt?
+4. Why is the audit row for `/continue` written after the cap check, while `/approve`'s is written at receipt?
 5. What would go wrong on replay if `GetVersion` were removed and a ticket-8 run's history were replayed by this code?
 6. Why is the responder on a disconnected context, and what would an accepted `/cancel` lose if it were not?

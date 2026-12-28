@@ -24,7 +24,7 @@ import (
 // order: WritePullRequest, Land, Finalize, OpenPullRequest, ReadChecks
 // on a timer until CI completes, and MarkReady. Each activity is
 // idempotent and resumes from the pull_requests row, so a Temporal retry
-// or an owner's /retry re-enters at WritePullRequest and repeats no model
+// or an owner's /continue re-enters at WritePullRequest and repeats no model
 // call, push, pull request or cost record. The per-step crash analysis is
 // in docs/guide/tickets/09-pull-request-delivery.md.
 
@@ -88,7 +88,7 @@ func (a *Activities) loadDelivery(ctx context.Context, in DeliveryInput, needRow
 // pull_requests row.
 //
 // Idempotent retry: a row already recorded for the attempt is returned
-// without calling the model, so a retry or a /retry spends nothing. A
+// without calling the model, so a retry or a /continue spends nothing. A
 // worker that dies after the model replied and before the insert loses
 // that reply; the retry calls again, and both calls are charged, which
 // the caps see.

@@ -21,7 +21,7 @@ import (
 var errStopped = errors.New("feature request stopped")
 
 // versionCommands gates ticket 8b's changes (decision 0012): the replies,
-// the audit rows, the status comment and /retry. A run started before 8b
+// the audit rows, the status comment and /continue. A run started before 8b
 // reads DefaultVersion and keeps ticket 8's behaviour, so its history
 // still replays; a new run reads version 1.
 const versionCommands = "commands-8b"
@@ -31,7 +31,7 @@ const versionCommands = "commands-8b"
 // a pull request, ending delivered once the repository's CI passes. Every
 // problem routes the feature request to needs_attention with a reason,
 // never to an automatic failed status; the workflow then waits for the
-// owner. /retry continues in the phase the feature request left, after a
+// owner. /continue continues in the phase the feature request left, after a
 // cap check; /cancel, or the workflow's own cancellation, moves it to
 // cancelled after the child has released its sandbox. Every owner command
 // is answered and audited, and one status comment on the issue follows
@@ -98,9 +98,9 @@ type featureRun struct {
 	frRev   int
 	planRev int
 	// ordinal is the first attempt ordinal of the next task run: 1, or
-	// one past the highest after a /retry.
+	// one past the highest after a /continue.
 	ordinal int
-	// lastTask is the task's passed result, kept so a /retry after a
+	// lastTask is the task's passed result, kept so a /continue after a
 	// failed delivery delivers it again rather than run a new attempt.
 	lastTask *TaskResult
 
@@ -292,7 +292,7 @@ func (f *featureRun) runTask(ctx workflow.Context) (TaskResult, error) {
 }
 
 // childID is the task workflow's ID. The first run keeps ticket 8's ID,
-// so its history replays; a run resumed by /retry adds the ordinal it
+// so its history replays; a run resumed by /continue adds the ordinal it
 // starts from, so it never collides with the closed run before it.
 func (f *featureRun) childID() string {
 	id := f.in.Start.WorkflowID + "/task/" + f.st.TaskID
@@ -324,11 +324,11 @@ func (f *featureRun) routeTask(ctx workflow.Context, res TaskResult) error {
 	return nil
 }
 
-// awaitOwner is the needs_attention wait, for /retry or /cancel. It also
+// awaitOwner is the needs_attention wait, for /continue or /cancel. It also
 // holds a feature request whose move to needs_attention failed, so the
-// workflow never ends with the record open; /retry is not valid there, so
+// workflow never ends with the record open; /continue is not valid there, so
 // only /cancel ends that wait. Only a terminal feature request has
-// nothing to wait for. It returns the steps a /retry resumes with, or nil
+// nothing to wait for. It returns the steps a /continue resumes with, or nil
 // steps when the run is over: closed, cancelled, or terminal.
 func (f *featureRun) awaitOwner(ctx workflow.Context) ([]step, error) {
 	for {
@@ -350,9 +350,9 @@ func (f *featureRun) awaitOwner(ctx workflow.Context) ([]step, error) {
 }
 
 // needsAttention makes the compare-and-set move to needs_attention with
-// reason; transitionAs records the phase it left, which /retry returns
+// reason; transitionAs records the phase it left, which /continue returns
 // to. awaiting_approval cannot move to needs_attention, so it steps
-// back to planning first: the plan is unapproved, and /retry must not
+// back to planning first: the plan is unapproved, and /continue must not
 // skip /approve (FR-S5). If the move itself fails for good, the workflow
 // logs it and waits all the same: it must not fail.
 func (f *featureRun) needsAttention(ctx workflow.Context, reason string) {
@@ -388,8 +388,8 @@ func (f *featureRun) closeCancelled(ctx workflow.Context) error {
 }
 
 // awaitAnotherCancel waits for the /cancel that retries a failed close.
-// The status still allows /retry, so one may be queued meanwhile; the
-// cancel the owner already sent takes precedence, and each such /retry
+// The status still allows /continue, so one may be queued meanwhile; the
+// cancel the owner already sent takes precedence, and each such /continue
 // is answered and refused as it arrives rather than left unread.
 func (f *featureRun) awaitAnotherCancel(ctx workflow.Context) error {
 	for f.cancel == nil {

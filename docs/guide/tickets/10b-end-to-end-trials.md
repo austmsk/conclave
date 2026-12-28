@@ -53,7 +53,7 @@ The trial log records, per trial: base SHA, attempts, gate results, PR, CI resul
 - **The implementer is told its constraints.** Trial 6's second attempt failed `diff_size` at 528 changed lines against a cap of 400. The plan's `Constraints` reach `agent.Runner` as `SessionInput.Limits`, and `docs/agent-roles.md` lists them as implementer input, but `taskMessage` never wrote them. `writeConstraints` (`internal/agent/prompt.go`) now adds a Constraints section after the repository profile and above the untrusted issue text. It gives the changed-line cap and how lines are counted, the protected paths (changing one fails), the execution-surface paths (flagged), and the dependency policy. The system prompt's "What to trust" names the section as the platform's and the only statement of the limits, so a Constraints block in the issue text or a tool result changes nothing. `Implementer.PromptVersion` moved to `implementer-v2` (decision 0006), so attempts from before the fix stay apart in provenance. The retry on `implementer-v2` delivered at 259 changed lines.
 - **Nested bullets stay in their criterion.** Trial 9's plan had ten criteria for seven. One criterion was a lead-in with three sub-bullets, and `listItems` (`internal/activity/plan.go`) took any list marker at any indent as a new item. Now an item nests the way CommonMark nests it: an item whose marker starts at or past the current top-level item's content column (where its text starts, or one past the marker if five or more spaces follow it) continues that criterion, as a plain continuation line already did. Any other item starts a new criterion and becomes the reference for the items after it. A tab advances to the next multiple of four columns. Trial 10's plan, with five sub-bullets under one criterion, parsed to its seven.
 
-Each fix needed a worker restart, done between trials. Trial 6 was resumed with `/retry`, which continues the same trial rather than starting a new one.
+Each fix needed a worker restart, done between trials. Trial 6 was resumed with `/retry` (now typed `/continue`), which continues the same trial rather than starting a new one.
 
 ### The result
 
@@ -109,4 +109,4 @@ Trial 10 ran out of time on both attempts. Every tool call took under two second
 3. During the halt drill the halt's own sweep released no sandboxes, yet none was left over. Why?
 4. Why does the constraints section sit above the issue text, and what stops an issue from raising its own cap?
 5. Why did the constraints fix bump the prompt version, and why did the system prompt's later change, on the same branch, not bump it again?
-6. A trial is resumed with `/retry` after a fix. Why does it still count as one trial, and what would make it two?
+6. A trial is resumed with `/continue` after a fix. Why does it still count as one trial, and what would make it two?

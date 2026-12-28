@@ -147,6 +147,28 @@ func names(cmds []github.CommandName) []string {
 	return out
 }
 
+// typed is the signal a comment sends: body goes through the parser, so
+// the test starts from what the owner types rather than the wire name.
+func typed(t *testing.T, body string, commentID int64) github.CommandSignal {
+	t.Helper()
+	cmd, ok, err := github.ParseCommand(body)
+	if !ok || err != nil {
+		t.Fatalf("ParseCommand(%q) = ok %v, err %v", body, ok, err)
+	}
+	sig := command(cmd.Name, commentID)
+	sig.Command = cmd
+	return sig
+}
+
+// words names each command as the owner reads it.
+func words(cmds []github.CommandName) []string {
+	out := make([]string, len(cmds))
+	for i, c := range cmds {
+		out[i] = c.Word()
+	}
+	return out
+}
+
 // TestInvalidCommandPerLiveStatus sends, in each live status, every
 // command the table does not list there: each gets a reply and a rejected
 // audit row, and the run moves exactly as it does without them.
@@ -214,16 +236,27 @@ func TestHelpListsValidCommands(t *testing.T) {
 			w := inStatus(t, status, sig).run(t)
 			r := wantReply(t, w, sig.CommentID, activity.ReplyHelp)
 			equalSlices(t, "listed commands", names(r.View.Commands), names(commandTable[status]))
+			if status == contracts.FeatureNeedsAttention {
+				equalSlices(t, "listed words", words(r.View.Commands), []string{"continue", "revise", "cancel", "ask", "help"})
+			}
 			wantAudit(t, w, sig.CommentID, status, activity.CommandAccepted, "")
 		})
 	}
 }
 
 // TestRetryAfterCapRaised stops a run on the feature request cap, then
-// sends /retry once the cap is no longer exceeded, as after the owner
-// raised it and restarted the worker. The run continues in executing at
-// ordinal 2, and attempt 1 keeps its recorded outcome.
+// sends /continue, or its alias /retry, once the cap is no longer
+// exceeded, as after the owner raised it and restarted the worker. The run
+// continues in executing at ordinal 2, and attempt 1 keeps its recorded
+// outcome.
 func TestRetryAfterCapRaised(t *testing.T) {
+	for _, body := range []string{"/continue", "/retry"} {
+		t.Run(body, func(t *testing.T) { continueAfterCapRaised(t, body) })
+	}
+}
+
+func continueAfterCapRaised(t *testing.T, body string) {
+	t.Helper()
 	w := newWorld()
 	w.run = func(ctx context.Context, w *world, n int) (activity.AttemptOutcome, error) {
 		if n == 1 {
@@ -232,7 +265,7 @@ func TestRetryAfterCapRaised(t *testing.T) {
 		return w.finish(n, contracts.AttemptPassed, ""), nil
 	}
 	te := newEnv(t, w)
-	retry := command(github.CommandRetry, testCommentBase)
+	retry := typed(t, body, testCommentBase)
 	signalAfter(te, time.Minute, command(github.CommandApprove, approveID))
 	signalAfter(te, 2*time.Hour, retry)
 	signalAfter(te, 24*time.Hour, command(github.CommandCancel, cancelID))
@@ -248,7 +281,7 @@ func TestRetryAfterCapRaised(t *testing.T) {
 	equal(t, "CreateTask calls", w.called("CreateTask"), 1)
 	wantAudit(t, w, retry.CommentID, contracts.FeatureNeedsAttention, activity.CommandAccepted, "")
 	if _, replied := w.reply(retry.CommentID); replied {
-		t.Error("an accepted /retry got a reply; the status comment reports it")
+		t.Error("an accepted " + body + " got a reply; the status comment reports it")
 	}
 }
 
@@ -433,7 +466,8 @@ func TestStatusCommentNamesReason(t *testing.T) {
 
 // TestEveryCommandAudited sends accepted and rejected commands, a
 // redelivered one, and one from a stranger, while awaiting approval: each
-// owner comment has exactly one audit row, and the stranger's has none.
+// owner comment has exactly one audit row, and the stranger's has none. A
+// /continue is audited under the wire name, retry, with the owner's actor.
 func TestEveryCommandAudited(t *testing.T) {
 	stranger := command(github.CommandCancel, testCommentBase+9)
 	stranger.ActorID = ownerID + 1
@@ -443,6 +477,7 @@ func TestEveryCommandAudited(t *testing.T) {
 		command(github.CommandStatus, testCommentBase+1),
 		command(github.CommandApprove, testCommentBase+2),
 		command(github.CommandApprove, testCommentBase+3),
+		typed(t, "/continue", testCommentBase+4),
 		stranger,
 	}
 	w := inStatus(t, contracts.FeatureAwaitingApproval, cmds...).run(t)
@@ -451,7 +486,7 @@ func TestEveryCommandAudited(t *testing.T) {
 	audited := slices.Clone(w.auditOrder)
 	w.mu.Unlock()
 	slices.Sort(audited)
-	want := []int64{cancelID, testCommentBase, testCommentBase + 1, testCommentBase + 2, testCommentBase + 3}
+	want := []int64{cancelID, testCommentBase, testCommentBase + 1, testCommentBase + 2, testCommentBase + 3, testCommentBase + 4}
 	if !slices.Equal(audited, want) {
 		t.Fatalf("audited comment IDs = %v, want %v", audited, want)
 	}
@@ -461,6 +496,10 @@ func TestEveryCommandAudited(t *testing.T) {
 	wantAudit(t, w, testCommentBase+2, contracts.FeatureAwaitingApproval, activity.CommandAccepted, "")
 	wantAudit(t, w, testCommentBase+3, contracts.FeatureAwaitingApproval, activity.CommandRejected, activity.RejectAlreadyPending)
 	wantReply(t, w, testCommentBase+3, activity.ReplyAlreadyPending)
+	wantAudit(t, w, testCommentBase+4, contracts.FeatureAwaitingApproval, activity.CommandRejected, activity.RejectNotValid)
+	row, _ := w.auditRow(testCommentBase + 4)
+	equal(t, "audited /continue command", string(row.Ref.Command), "retry")
+	equal(t, "audited /continue actor", row.Ref.ActorID, ownerID)
 	wantAudit(t, w, cancelID, contracts.FeatureNeedsAttention, activity.CommandAccepted, "")
 	equal(t, "approvals", w.approved, 1)
 }

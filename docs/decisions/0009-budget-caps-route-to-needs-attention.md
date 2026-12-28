@@ -71,3 +71,7 @@ Two consequences for the benchmark runner:
 - **The cost of it:** a large benchmark run and live work draw on the same money. The shipped cap is $200 a month, and the ten trials spent $51.41, about a quarter of it. Milestone 2's official runs (tasks × 3 seeds × 2 models, plus the SWE-bench subset) would come to hundreds of attempts at the trials' $5 to $7 each, far over $200. Before an official run, the owner raises the cap for that month, and the per-run cap in the Milestone 2 plan bounds the run itself, so one run cannot use the whole month by itself.
 - **Live work during a run.** While a benchmark run is in flight, a live feature request can stop on the monthly cap because of benchmark spend. It goes to `needs_attention` with `budget_cap:month` like any cap stop, and continues once the cap is raised or the month turns. The owner times official runs for when live work can wait.
 
+
+## Amendment, 2026-12-27: the command is now `/continue`
+
+The rename announced on 2026-11-21 is built. The owner types and reads `/continue`; wherever this record says `/retry`, that is the same command. What it does has not changed. `/retry` still works as an alias and is never shown. Decision 0013's amendment of the same date says why the internal name stays `retry`.

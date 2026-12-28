@@ -28,6 +28,16 @@ var parseCommandCases = []struct {
 	{"cancel bare", "/cancel", cmdParsed, github.Command{Name: github.CommandCancel}},
 	{"status bare", "/status", cmdParsed, github.Command{Name: github.CommandStatus}},
 	{"retry bare", "/retry", cmdParsed, github.Command{Name: github.CommandRetry}},
+	{"continue bare", "/continue", cmdParsed, github.Command{Name: github.CommandRetry}},
+	{"continue trailing whitespace", "/continue \t\r\n\n", cmdParsed, github.Command{Name: github.CommandRetry}},
+	{"retry trailing whitespace", "/retry \t\r\n\n", cmdParsed, github.Command{Name: github.CommandRetry}},
+	{"continue with arguments refused", "/continue please", cmdMalformed, github.Command{}},
+	{"retry with arguments refused", "/retry please", cmdMalformed, github.Command{}},
+	{"continue extra line refused", "/continue\nplease", cmdMalformed, github.Command{}},
+	{"continue longer word", "/continued", cmdNotCommand, github.Command{}},
+	{"continue hyphenated word", "/continue-now", cmdNotCommand, github.Command{}},
+	{"continue capitalised", "/Continue", cmdNotCommand, github.Command{}},
+	{"continue in backticks", "`/continue`", cmdNotCommand, github.Command{}},
 	{"help bare", "/help", cmdParsed, github.Command{Name: github.CommandHelp}},
 	{"revise bare refused", "/revise", cmdMalformed, github.Command{}},
 	{"ask bare refused", "/ask", cmdMalformed, github.Command{}},
@@ -98,6 +108,29 @@ func TestParseCommand(t *testing.T) {
 	}
 }
 
+// TestCommandWord checks that every command is named as its own wire name
+// except CommandRetry, which the owner types and reads as /continue, and
+// that each word shown parses back to the command it names.
+func TestCommandWord(t *testing.T) {
+	for _, name := range []github.CommandName{
+		github.CommandApprove, github.CommandRevise, github.CommandAsk, github.CommandCancel,
+		github.CommandStatus, github.CommandRetry, github.CommandHelp,
+	} {
+		want := string(name)
+		if name == github.CommandRetry {
+			want = "continue"
+		}
+		if got := name.Word(); got != want {
+			t.Errorf("%s.Word() = %q, want %q", name, got, want)
+		}
+		// /revise and /ask are malformed without text, but still name
+		// their command.
+		if cmd, ok, _ := github.ParseCommand("/" + name.Word()); !ok || cmd.Name != name {
+			t.Errorf("/%s parsed to %q, ok %v; want %q", name.Word(), cmd.Name, ok, name)
+		}
+	}
+}
+
 func FuzzParseCommand(f *testing.F) {
 	for _, tc := range parseCommandCases {
 		f.Add(tc.body)
@@ -111,7 +144,9 @@ func FuzzParseCommand(f *testing.F) {
 			return
 		}
 		first, _, _ := strings.Cut(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
-		if !strings.HasPrefix(first, "/"+string(cmd.Name)) {
+		// The word typed is the command's Word or, for /retry, its wire
+		// name.
+		if !strings.HasPrefix(first, "/"+cmd.Name.Word()) && !strings.HasPrefix(first, "/"+string(cmd.Name)) {
 			t.Fatalf("ParseCommand(%q) read /%s from first line %q", body, cmd.Name, first)
 		}
 	})

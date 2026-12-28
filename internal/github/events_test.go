@@ -154,6 +154,26 @@ func TestCommandSignalsFeatureWorkflowID(t *testing.T) {
 	}
 }
 
+// TestContinueSignalsRetry sends /continue and its alias /retry through the
+// receiver: both signal the running workflow with CommandRetry, the wire
+// name runs in needs_attention listen on.
+func TestContinueSignalsRetry(t *testing.T) {
+	for _, body := range []string{"/continue", "/retry"} {
+		t.Run(body, func(t *testing.T) {
+			h := newHarness(t, options{})
+			h.starter.Running(fixtureWorkflowID)
+			wantStatus(t, h.send(t, "issue_comment", githubtest.CommentEvent(body).JSON()), http.StatusAccepted)
+			call := onlyCall(t, h)
+			if call.Signal == nil || call.Err != nil {
+				t.Fatalf("call %+v, want a delivered signal", call)
+			}
+			if want := (github.Command{Name: github.CommandRetry}); call.Signal.Command != want {
+				t.Errorf("command = %+v, want %+v", call.Signal.Command, want)
+			}
+		})
+	}
+}
+
 // ignoredComment sends an owner's /approve changed by mutate and expects
 // it to be acknowledged, logged with reason, and not dispatched.
 func ignoredComment(t *testing.T, mutate func(e *githubtest.Event), reason string) {
@@ -219,7 +239,7 @@ func TestWrongInstallationIgnored(t *testing.T) {
 }
 
 func TestMalformedCommandNotDispatched(t *testing.T) {
-	for _, body := range []string{"/approve sideways", "/status now", "/revise"} {
+	for _, body := range []string{"/approve sideways", "/status now", "/revise", "/continue now", "/retry now"} {
 		t.Run(body, func(t *testing.T) {
 			ignoredComment(t, func(e *githubtest.Event) { e.CommentBody = body }, "malformed_command")
 		})

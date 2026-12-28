@@ -43,7 +43,10 @@ type FeatureInput struct {
 }
 
 // SignalName is the signal a command arrives on: the command's own name,
-// so a signal names exactly one command.
+// so a signal names exactly one command. It is the wire name, not what
+// the owner types: /continue arrives on "retry", the name every run
+// already waiting in needs_attention listens on, so the rename needs no
+// workflow.GetVersion gate (github.CommandRetry).
 func SignalName(name github.CommandName) string {
 	return string(name)
 }
@@ -57,7 +60,7 @@ var commandNames = []github.CommandName{
 
 // Status is the feature workflow's view of its feature request, returned
 // by QueryStatus. PhaseLeft is the status the feature request left for
-// needs_attention: /retry returns to it. Reason and PhaseLeft are cleared
+// needs_attention: /continue returns to it. Reason and PhaseLeft are cleared
 // on every move out of needs_attention. PhaseLeft lives here, not in
 // Postgres; state_transitions.from_state records it durably.
 type Status struct {

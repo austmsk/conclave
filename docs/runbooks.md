@@ -57,10 +57,10 @@ Run it yourself at a terminal. It lists the runs it would cancel, then asks you 
    SELECT role, model, input_tokens, output_tokens, cost_usd, occurred_at
    FROM cost_events WHERE feature_request_id = '<id>' ORDER BY occurred_at;
    ```
-3. If the spend is expected, raise the cap the alert names in `deploy/local/router.yaml` (`budgets:`), restart the worker, and comment `/retry` on the issue. `/retry` checks the caps first. If the run is still over a cap, the reply names the cap and nothing changes.
+3. If the spend is expected, raise the cap the alert names in `deploy/local/router.yaml` (`budgets:`), restart the worker, and comment `/continue` on the issue. `/continue` checks the caps first. If the run is still over a cap, the reply names the cap and nothing changes.
 4. If not, comment `/cancel`.
 
-A second stop of the same feature request, after a `/retry`, comments on the same open issue. Close the issue once it is dealt with; a later stop then opens a new one.
+A second stop of the same feature request, after a `/continue`, comments on the same open issue. Close the issue once it is dealt with; a later stop then opens a new one.
 
 ## Alert delivery failed
 
@@ -118,7 +118,7 @@ Each pinned image has two copies off the daemon (decision 0011, amendment of 202
 **Then, either way:**
 
 1. Confirm the daemon holds the pinned digest again: `docker image inspect <image@sha256:…>` prints the image, and its `Id` is the digest in `sandboxes.yaml`.
-2. Start the worker. Run `/retry` on any feature request that stopped in `needs_attention` while the image was missing.
+2. Start the worker. Run `/continue` on any feature request that stopped in `needs_attention` while the image was missing.
 
 If you have no archive, rebuild from `deploy/images/<name>/Dockerfile`. The rebuild will very likely have a new digest, because the Dockerfile's packages are not pinned. Put the new digest in `deploy/local/sandboxes.yaml`, and treat it as a new image: every later run uses it.
 
@@ -130,3 +130,12 @@ docker save <image>:<tag> -o <archive>.tar
 shasum -a 256 <archive>.tar > <archive>.tar.sha256
 ```
 
+## Deploy a new version
+
+The webhook server and the worker are separate programs, and both must run the new version. Start the server before the worker:
+
+1. Stop the worker, then the server.
+2. Start the new server, and check that it is running.
+3. Start the new worker.
+
+The server reads the owner's commands, and the worker writes the comments that name them. A new worker beside an old server can tell you to type a command the old server doesn't know, such as `/continue`. That server ignores it, with no reply and no audit row. If it happens, start the new server and comment again.

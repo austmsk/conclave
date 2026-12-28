@@ -35,7 +35,7 @@ func (r *recentIDs) seen(id int64) bool {
 // reply and the status comment's "commands available" all read, so they
 // cannot disagree. /approve is valid only in awaiting_approval, so it is
 // never blind and never re-pins a base commit (FR-S5, FR-S19); /cancel in
-// every status that is not terminal; /retry only in needs_attention.
+// every status that is not terminal; /continue only in needs_attention.
 // delivered lists /revise, which starts a linked run in a later milestone;
 // the closed-run workflow answers it.
 func validCommands(status contracts.FeatureRequestStatus) []github.CommandName {
@@ -130,7 +130,7 @@ func (f *featureRun) onCommandV0(name github.CommandName, sig github.CommandSign
 }
 
 // accept acts on a command the table allows in the current status.
-// /retry is audited by the owner wait, once its cap check has decided it.
+// /continue is audited by the owner wait, once its cap check has decided it.
 func (f *featureRun) accept(name github.CommandName, sig github.CommandSignal) {
 	switch name {
 	case github.CommandApprove, github.CommandCancel:
@@ -281,7 +281,7 @@ func (f *featureRun) statusQueued() bool {
 	return slices.ContainsFunc(f.outbox, func(it outboxItem) bool { return it.status != nil })
 }
 
-// drain refuses every /retry still waiting, overtaken by the run's end,
+// drain refuses every /continue still waiting, overtaken by the run's end,
 // then waits for the responder to send everything queued, on a context
 // that survives cancellation. Every return of FeatureWorkflow passes
 // through it, so a decided command always has its audit row and its reply
@@ -296,7 +296,7 @@ func (f *featureRun) drain(ctx workflow.Context) {
 	_ = workflow.Await(dctx, func() bool { return f.responderDone })
 }
 
-// refuseRetriesForCancel answers every /retry still queued that a cancel
+// refuseRetriesForCancel answers every /continue still queued that a cancel
 // overtook: the reply says the cancel takes precedence, and the row is
 // rejected cancelled.
 func (f *featureRun) refuseRetriesForCancel() {
@@ -306,8 +306,8 @@ func (f *featureRun) refuseRetriesForCancel() {
 	f.retries = nil
 }
 
-// refusePendingRetries answers every /retry still queued once the feature
-// request has left needs_attention: in the status it is in now, /retry is
+// refusePendingRetries answers every /continue still queued once the feature
+// request has left needs_attention: in the status it is in now, /continue is
 // not valid.
 func (f *featureRun) refusePendingRetries() {
 	for _, sig := range f.retries {

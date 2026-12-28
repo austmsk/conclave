@@ -100,7 +100,7 @@ func TestUpsertStatusCommentTwice(t *testing.T) {
 	equalInt(t, "comments created", f.gh.creates, 1)
 	equalInt(t, "edits", f.gh.edits, 2)
 	body := f.gh.comments[0].Body
-	for _, want := range []string{"`needs_attention`", "monthly spending cap", "`executing`", "`/retry`, `/cancel`", statusMarker(res.FeatureRequestID)} {
+	for _, want := range []string{"`needs_attention`", "monthly spending cap", "`executing`", "`/continue`, `/cancel`", statusMarker(res.FeatureRequestID)} {
 		if !strings.Contains(body, want) {
 			t.Errorf("status comment lacks %q:\n%s", want, body)
 		}

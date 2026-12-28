@@ -59,3 +59,17 @@ The owner decided, on 2026-10-30:
 Reviewed after Milestone 1 closed and accepted.
 
 **Corrected.** The last consequence above says no v8b history was captured as a replay fixture. Ticket 9 captured one: `internal/workflow/testdata/feature-mid-ci.json` records `commands-8b` and `delivery-9`, both at version 1, and `TestReplayMidAttempt` replays it. Both sides of the `commands-8b` gate are now covered. The ticket 8 fixtures replay the old path, and ticket 9's fixture replays the new one.
+
+## Amendment, 2026-12-27: the owner types `/continue`; the wire name stays `retry`
+
+**What changed.** The owner found "retry" misleading: the command continues a feature request in the phase it left and starts nothing over. `/continue` is now the documented name. The parser accepts `/continue` and `/retry`, and both become `github.CommandRetry`. `/retry` is an alias for the owner's habit and for old comments. Every reply, status comment and alert says `/continue`, through `CommandName.Word`.
+
+**What did not change.** The constant's value, the Temporal signal and the value in `commands.command` are still `retry`.
+- **The signal.** Runs already waiting in `needs_attention` listen on `retry`. A new signal name would need a `workflow.GetVersion` gate, and the webhook server would have to signal both names, because it cannot see a run's version.
+- **The audit table.** A new value would need a migration of the `commands` CHECK, and would split one command's history across two names.
+
+So the rename needed no migration, no version gate and no change to the replay fixtures. The command table is the same table, and a command it does not list still gets a reply and changes nothing (RL-9).
+
+**The cost.** The code, the audit rows and the Temporal UI say `retry` where the owner reads `/continue`. A query over `commands` must look for `retry`. A full internal rename can be a later decision if this proves confusing.
+
+`/retry` in this record above, and in decisions 0014 and 0015, is the command now typed as `/continue`. Those records stay as written.

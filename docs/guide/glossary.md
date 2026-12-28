@@ -12,7 +12,7 @@ Terms as this project uses them. Where a term maps to code, the code location is
 
 **Attempt.** One try at a task, in one sandbox, by one implementer. It ends `passed`, `failed` (the agent's fault), or `errored` (the platform's fault). Keeping `failed` and `errored` apart keeps resolve rates honest.
 
-**`needs_attention`.** Where every problem goes: a failed attempt, a non-retryable error, a budget cap. It always carries a `reason`. There is no automatic `failed` status. The owner decides with `/retry`, `/revise` or `/cancel`.
+**`needs_attention`.** Where every problem goes: a failed attempt, a non-retryable error, a budget cap. It always carries a `reason`. There is no automatic `failed` status. The owner decides with `/continue`, `/revise` or `/cancel`.
 
 **Base SHA.** The commit a plan was approved against. Every task runs against it, so work doesn't shift if the default branch moves mid-run.
 

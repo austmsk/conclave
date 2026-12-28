@@ -18,6 +18,9 @@ One page per merged ticket, in build order. The spec for each ticket is in [`doc
 | 9 | Pull request delivery | merged (PR #24) | [09-pull-request-delivery](09-pull-request-delivery.md) |
 | 10a | Kill switch, alerts and scheduled reaper | merged (PR #26) | [10a-kill-switch-alerts-and-reaper](10a-kill-switch-alerts-and-reaper.md) |
 | 10b | End-to-end trials | merged (PR #28) | [10b-end-to-end-trials](10b-end-to-end-trials.md) |
+| M2-0 | `/continue` replaces `/retry` | in review | [m2-0-continue-command](m2-0-continue-command.md) |
+
+Milestone 2's specs are in [`docs/tickets/m2-tickets`](../../tickets/m2-tickets/).
 
 The order is the working order: 8a runs before 5 (see `milestone-1.md`).
 

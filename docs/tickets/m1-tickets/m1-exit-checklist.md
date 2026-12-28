@@ -90,6 +90,7 @@ Test names are functions; `pkg:` gives the package under `internal/` unless stat
 | — | The implementer is told the constraints its gates enforce (the `docs/agent-roles.md` input), above the untrusted issue text, and the system prompt names that section as the only statement of the limits | 10b | agent: `TestTaskMessageStatesConstraints` (attempts a larger cap from the issue text), `TestSystemPromptStatesTrust` |
 | — | An owner-written criterion with nested bullets stays one criterion; items nest by the parent's content column, as CommonMark does | 10b | activity: `TestParseIssueNestedItems` |
 | NFR-M9 | 10b's findings recorded: wall clock, CRLF friction, cancellation latency, the two size caps the implementer is not told | 10b | decision 0016, "Found in the ticket 10b trials" |
+| FR-S11, FR-S12, FR-SEC10, RL-9 | The owner types and reads `/continue`; `/retry` is an unshown alias, and `retry` stays the signal and audit name, so earlier runs replay (decision 0013, amendment 2026-12-27) | M2-0 | github: `TestParseCommand`, `TestCommandWord`, `TestContinueSignalsRetry`, `TestContinueFromNonOwnerTriggersNothing`; workflow: `TestRetryAfterCapRaised`, `TestHelpListsValidCommands`, `TestValidCommandsOrder`, `TestInvalidCommandPerLiveStatus`, `TestCommandApplies`, `TestEveryCommandAudited`, `TestSignalNames`, `TestReplayMidAttempt`, `TestReplayDetectsRerun`; activity: `TestOwnerTextNamesContinue`; alert: `TestRaiseOpensIssue` |
 
 ## Unmerged tickets
 

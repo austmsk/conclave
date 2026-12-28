@@ -141,7 +141,7 @@ func Resumed(haltID, clearID int64, reason string, late, cancelled int, at time.
 
 // BudgetCap is the pause alert for a feature request stopped by a budget
 // cap. revision is the feature request's revision after the move, so each
-// stop is its own occurrence and a /retry that stops again comments on the
+// stop is its own occurrence and a /continue that stops again comments on the
 // same open issue.
 func BudgetCap(w Where, capKind string, revision int64, at time.Time) Alert {
 	key := "budget_cap:" + w.FeatureRequestID
@@ -151,7 +151,7 @@ func BudgetCap(w Where, capKind string, revision int64, at time.Time) Alert {
 		What:        "A model call was refused because the " + capName(capKind) + " cap would be passed.",
 		Where:       w,
 		Action:      "The feature request moved to needs_attention. Its attempts and recorded spend are kept.",
-		OwnerAction: "If the spend is expected, raise the cap in router.yaml and restart the worker, then comment /retry on the issue. Otherwise comment /cancel.",
+		OwnerAction: "If the spend is expected, raise the cap in router.yaml and restart the worker, then comment /continue on the issue. Otherwise comment /cancel.",
 		Runbook:     RunbookBase + "#budget-cap",
 		At:          at,
 	}
