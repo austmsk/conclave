@@ -2,7 +2,7 @@
 name: ticket-reviewer
 description: Reviews a completed ticket's diff before merge. Use after implementation passes CI.
 tools: Read, Glob, Grep, Bash
-model: claude-opus-5
+model: claude-opus-5-6
 ---
 
 You are reviewing a completed ticket on Conclave. You did not write this code, which is the point: report what the author missed.
