@@ -9,7 +9,7 @@ import (
 	"github.com/austmsk/conclave/internal/store"
 )
 
-// retry decides one /retry from needs_attention and returns the steps
+// retry decides one /continue from needs_attention and returns the steps
 // that resume the run, or nil when it is refused and the feature request
 // stays where it is. The audit row records the final decision, so it is
 // written here and not at receipt:
@@ -36,7 +36,7 @@ func (f *featureRun) retry(ctx workflow.Context, sig github.CommandSignal) []ste
 	return f.resume(ctx, sig)
 }
 
-// overCap refuses a /retry for a cap still exceeded: the reply names the
+// overCap refuses a /continue for a cap still exceeded: the reply names the
 // cap and its figures, and the status comment shows them until the next
 // move.
 func (f *featureRun) overCap(sig github.CommandSignal, caps activity.CapCheck) {
@@ -49,10 +49,10 @@ func (f *featureRun) overCap(sig github.CommandSignal, caps activity.CapCheck) {
 	f.refreshStatus(v)
 }
 
-// refuseRetry refuses a /retry that passed nothing it could act on: the
+// refuseRetry refuses a /continue that passed nothing it could act on: the
 // caps could not be read, or the move out of needs_attention failed.
 func (f *featureRun) refuseRetry(sig github.CommandSignal, detail string) {
-	f.log.Error("/retry could not resume the run", "comment_id", sig.CommentID, "detail", detail)
+	f.log.Error("/continue could not resume the run", "comment_id", sig.CommentID, "detail", detail)
 	f.enqueueCommand(commandEvent{
 		ref: activity.CommandRefOf(sig), view: f.view(), outcome: activity.CommandRejected,
 		reason: activity.RejectResumeFailed, reply: activity.ReplyResumeFailed, detail: detail,

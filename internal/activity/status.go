@@ -28,7 +28,8 @@ func replyMarker(commentID int64) string {
 	return fmt.Sprintf("conclave-reply:%d", commentID)
 }
 
-// commandHelp is what each command does, for /help.
+// commandHelp is what each command does, for /help. It is keyed by the
+// wire name; the reply shows each command's Word.
 var commandHelp = map[github.CommandName]string{
 	github.CommandApprove: "approve the plan and start implementation",
 	github.CommandRevise:  "revise the plan (not available in Milestone 1)",
@@ -69,16 +70,16 @@ func writeView(b *strings.Builder, v RunView) {
 		fmt.Fprintf(b, "\n**Reason:** %s\n", describeReason(v.Reason))
 	}
 	if v.PhaseLeft != "" {
-		fmt.Fprintf(b, "\n**Left from:** `%s`; `/retry` continues there.\n", v.PhaseLeft)
+		fmt.Fprintf(b, "\n**Left from:** `%s`; `/continue` continues there.\n", v.PhaseLeft)
 	}
 }
 
-// writeCap writes a refused /retry's cap figures.
+// writeCap writes a refused /continue's cap figures.
 func writeCap(b *strings.Builder, c *CapCheck) {
 	if c == nil || c.Exceeded == "" {
 		return
 	}
-	fmt.Fprintf(b, "\n**`/retry` refused:** %s\n", describeCapCheck(*c))
+	fmt.Fprintf(b, "\n**`/continue` refused:** %s\n", describeCapCheck(*c))
 }
 
 // describeReason turns a feature request reason into a sentence: the kind,
@@ -122,10 +123,11 @@ func describeCapCheck(c CapCheck) string {
 		spent = fmt.Sprintf("$%.2f of $%.2f this month", c.MonthUSD, c.MonthCap)
 	}
 	return fmt.Sprintf("the feature request is still at or over the %s, with %s spent. "+
-		"Raise the cap, restart the worker, and reply `/retry` again.", capName(c.Exceeded), spent)
+		"Raise the cap, restart the worker, and reply `/continue` again.", capName(c.Exceeded), spent)
 }
 
-// commandsLine lists the commands available, each in backticks.
+// commandsLine lists the commands available, each in backticks and
+// named as the owner types it.
 func commandsLine(cmds []github.CommandName) string {
 	if len(cmds) == 0 {
 		return "No commands are available in this status."
@@ -136,9 +138,15 @@ func commandsLine(cmds []github.CommandName) string {
 func commandList(cmds []github.CommandName) string {
 	names := make([]string, len(cmds))
 	for i, c := range cmds {
-		names[i] = "`/" + string(c) + "`"
+		names[i] = commandSpan(c)
 	}
 	return strings.Join(names, ", ")
+}
+
+// commandSpan is a command as the owner types it, in backticks: /retry
+// is shown as /continue (github.CommandName.Word).
+func commandSpan(c github.CommandName) string {
+	return "`/" + c.Word() + "`"
 }
 
 // codeSpan puts text from an error on one line inside a code span, so it
@@ -162,9 +170,10 @@ func replyBody(in ReplyInput) string {
 }
 
 // replyText is a reply's message. Every rejection says that nothing
-// changed.
+// changed. The command is named as the owner types it, whichever
+// spelling the comment used: a /retry is answered as /continue.
 func replyText(in ReplyInput) string {
-	cmd := "`/" + string(in.Ref.Command) + "`"
+	cmd := commandSpan(in.Ref.Command)
 	v := in.View
 	switch in.Kind {
 	case ReplyNotValid:
@@ -180,7 +189,7 @@ func replyText(in ReplyInput) string {
 	case ReplyOverCap:
 		return fmt.Sprintf("%s refused: %s The run stays `%s`.", cmd, describeCapCheck(derefCap(v.Cap)), v.Status)
 	case ReplyResumeFailed:
-		return fmt.Sprintf("%s could not resume the run: %s The run stays `%s`; reply `/retry` to try again.", cmd, codeSpan(in.Detail), v.Status)
+		return fmt.Sprintf("%s could not resume the run: %s The run stays `%s`; reply `/continue` to try again.", cmd, codeSpan(in.Detail), v.Status)
 	case ReplyAlreadyPending:
 		return fmt.Sprintf("An earlier %s is already being acted on; this one changed nothing.", cmd)
 	case ReplyCancelled:
@@ -207,7 +216,7 @@ func helpText(v RunView) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Commands available while this run is `%s`:\n\n", v.Status)
 	for _, c := range v.Commands {
-		fmt.Fprintf(&b, "- `/%s`: %s\n", c, commandHelp[c])
+		fmt.Fprintf(&b, "- %s: %s\n", commandSpan(c), commandHelp[c])
 	}
 	return strings.TrimRight(b.String(), "\n")
 }

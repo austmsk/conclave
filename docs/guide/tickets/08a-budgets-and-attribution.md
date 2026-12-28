@@ -10,7 +10,7 @@ Every model call is now charged to a named feature request and, for attempt work
 
 After ticket 4, the budget was read from the ledger once and then tracked in memory. Two scopes for the same attempt could therefore each spend the whole budget. One example is an activity abandoned after a heartbeat timeout and its retry. A scope with no `AttemptID` had no cross-retry protection at all, and one with no `FeatureRequestID` wrote cost events that no feature-request cap could see. Per-feature-request and monthly caps didn't exist yet (`FR-SEC9`).
 
-The ticket runs before ticket 5 because the agent runner has to tell an attempt budget hit (an attempt outcome, `token_limit`) from a platform cap hit (a `needs_attention` stop), and it needs the typed error to do that. `RL-2` shaped the write path: a retried settle must record one cost event, not two. Decision [0009](../../decisions/0009-budget-caps-route-to-needs-attention.md) records that a cap stops the feature request in `needs_attention`, and that the owner continues with `/retry`.
+The ticket runs before ticket 5 because the agent runner has to tell an attempt budget hit (an attempt outcome, `token_limit`) from a platform cap hit (a `needs_attention` stop), and it needs the typed error to do that. `RL-2` shaped the write path: a retried settle must record one cost event, not two. Decision [0009](../../decisions/0009-budget-caps-route-to-needs-attention.md) records that a cap stops the feature request in `needs_attention`, and that the owner continues with `/continue`.
 
 ## How it works
 

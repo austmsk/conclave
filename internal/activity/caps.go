@@ -7,9 +7,9 @@ import (
 )
 
 // CheckCaps reads the feature request's spend, settled and reserved,
-// against the two platform caps, for /retry. It returns the first cap the
+// against the two platform caps, for /continue. It returns the first cap the
 // spend is at or over, the feature request cap before the monthly one:
-// at the cap no model call can be admitted, so a /retry would stop again
+// at the cap no model call can be admitted, so a /continue would stop again
 // at once. The caps are the worker's configuration as of startup; the
 // owner raises one by editing deploy/router.yaml and restarting the
 // worker.

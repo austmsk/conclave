@@ -60,7 +60,7 @@ var commandNames = []github.CommandName{
 
 // Status is the feature workflow's view of its feature request, returned
 // by QueryStatus. PhaseLeft is the status the feature request left for
-// needs_attention: /retry returns to it. Reason and PhaseLeft are cleared
+// needs_attention: /continue returns to it. Reason and PhaseLeft are cleared
 // on every move out of needs_attention. PhaseLeft lives here, not in
 // Postgres; state_transitions.from_state records it durably.
 type Status struct {

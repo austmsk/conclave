@@ -101,7 +101,7 @@ func (a *Activities) cancelTaskRow(ctx context.Context, in CancelTaskInput) erro
 }
 
 // ResumeTask reopens a task the workflow stopped in needs_attention, for
-// /retry, and returns the ordinal its next attempt takes: one past the
+// /continue, and returns the ordinal its next attempt takes: one past the
 // highest it has. Every earlier attempt, and the cost recorded against it,
 // stays as it is.
 //

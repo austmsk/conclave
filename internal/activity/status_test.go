@@ -82,3 +82,54 @@ func TestStatusCommentNamesCap(t *testing.T) {
 		})
 	}
 }
+
+// TestOwnerTextNamesContinue checks that everything the platform says
+// about CommandRetry names it /continue, as the owner types it, and never
+// /retry, the wire name: the status comment's phase line, cap refusal and
+// commands list, and every reply to the command, however it was spelled.
+func TestOwnerTextNamesContinue(t *testing.T) {
+	cap := &CapCheck{Exceeded: llm.BudgetMonth, MonthUSD: 12.5, MonthCap: 10}
+	waiting := RunView{
+		FeatureRequestID: "11111111-1111-4111-8111-111111111111", Status: contracts.FeatureNeedsAttention,
+		Reason: FeatureReason(ReasonBudgetCap, string(llm.BudgetMonth)), PhaseLeft: contracts.FeatureExecuting,
+		Commands: []github.CommandName{github.CommandRetry, github.CommandCancel}, Cap: cap,
+	}
+	approving := RunView{
+		FeatureRequestID: waiting.FeatureRequestID, Status: contracts.FeatureAwaitingApproval,
+		Commands: []github.CommandName{github.CommandApprove, github.CommandCancel},
+	}
+	retry := CommandRef{CommentID: 9, Issue: 7, Command: github.CommandRetry}
+	reply := func(k ReplyKind, v RunView) string {
+		return replyBody(ReplyInput{Ref: retry, Kind: k, View: v, Detail: "push refused"})
+	}
+	tests := []struct {
+		name string
+		body string
+		want []string
+	}{
+		{"status comment", statusComment(7, waiting), []string{
+			"`/continue` continues there", "**`/continue` refused:**", "reply `/continue` again", "Commands available: `/continue`, `/cancel`.",
+		}},
+		{"help", reply(ReplyHelp, waiting), []string{"- `/continue`: continue in the phase the run left"}},
+		{"status", reply(ReplyStatus, waiting), []string{"`/continue` continues there", "`/continue`, `/cancel`"}},
+		{"not valid", reply(ReplyNotValid, approving), []string{"`/continue` is not valid while this run is `awaiting_approval`; nothing changed."}},
+		{"over cap", reply(ReplyOverCap, waiting), []string{"`/continue` refused:", "reply `/continue` again"}},
+		{"resume failed", reply(ReplyResumeFailed, waiting), []string{"`/continue` could not resume the run", "reply `/continue` to try again"}},
+		{"cancelled", reply(ReplyCancelled, waiting), []string{"`/continue` was not applied"}},
+		{"closed run", reply(ReplyClosedRun, RunView{Status: contracts.FeatureDelivered}), []string{"`/continue` changed nothing"}},
+		{"no run", reply(ReplyNoRun, RunView{}), []string{"`/continue` changed nothing"}},
+		{"no workflow", reply(ReplyNoWorkflow, waiting), []string{"so `/continue` changed nothing"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, want := range tt.want {
+				if !strings.Contains(tt.body, want) {
+					t.Errorf("lacks %q:\n%s", want, tt.body)
+				}
+			}
+			if strings.Contains(tt.body, "/retry") {
+				t.Errorf("names /retry:\n%s", tt.body)
+			}
+		})
+	}
+}

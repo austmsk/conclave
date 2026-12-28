@@ -26,7 +26,7 @@ func TestRaiseAlertTwice(t *testing.T) {
 	equalInt(t, "issues", issues, 1)
 	equalInt(t, "comments", comments, 0)
 	body := f.alerts.issues[0].Body
-	for _, want := range []string{"`" + testRepo + "` issue", in.FeatureRequestID, "month cap", "/retry"} {
+	for _, want := range []string{"`" + testRepo + "` issue", in.FeatureRequestID, "month cap", "comment /continue on the issue"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("alert body lacks %q:\n%s", want, body)
 		}
@@ -39,7 +39,7 @@ func TestRaiseAlertTwice(t *testing.T) {
 }
 
 // TestRaiseAlertSecondStopComments: the same feature request stopped
-// again after /retry comments on its open issue.
+// again after /continue comments on its open issue.
 func TestRaiseAlertSecondStopComments(t *testing.T) {
 	f := newFixture(t)
 	in := f.capAlertInput(3)

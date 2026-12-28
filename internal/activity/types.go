@@ -25,13 +25,13 @@ const (
 	ReasonError         = "error"
 
 	// Delivery stops (decision 0014). The pull request, if one was
-	// opened, stays open as a draft; /retry resumes delivery where the
+	// opened, stays open as a draft; /continue resumes delivery where the
 	// pull_requests row says it stopped.
 	//
 	// ReasonRebaseConflict: the attempt's diff does not apply to the
 	// default branch's new head. FR-S19 reruns the task there; Milestone
 	// 1 stops instead, because the plan's base is pinned write-once, and
-	// /retry meets the same conflict, so /cancel is the way out until
+	// /continue meets the same conflict, so /cancel is the way out until
 	// Milestone 4.
 	ReasonRebaseConflict = "rebase_conflict"
 	// ReasonRebaseGateFailed: the rebased artifact, a new artifact, failed
@@ -195,7 +195,7 @@ type DeliverResult struct {
 
 // DeliveryInput names the passed attempt to deliver and where. Every
 // delivery activity takes it; each reads the pull_requests row for the
-// rest, so a retry or a /retry resumes from what is recorded.
+// rest, so a retry or a /continue resumes from what is recorded.
 type DeliveryInput struct {
 	AttemptID    string
 	TaskID       string
@@ -277,12 +277,12 @@ const (
 	// RejectAlreadyPending: an /approve or /cancel arrived while an
 	// earlier one was still being acted on.
 	RejectAlreadyPending = "already_pending"
-	// RejectOverCap prefixes a /retry refused for a cap: over_cap:<kind>.
+	// RejectOverCap prefixes a /continue refused for a cap: over_cap:<kind>.
 	RejectOverCap = "over_cap"
-	// RejectResumeFailed: /retry passed the cap check, but the caps could
+	// RejectResumeFailed: /continue passed the cap check, but the caps could
 	// not be read or the move out of needs_attention failed.
 	RejectResumeFailed = "resume_failed"
-	// RejectCancelled: a /retry overtaken by a /cancel, or by the run's
+	// RejectCancelled: a /continue overtaken by a /cancel, or by the run's
 	// end.
 	RejectCancelled = "cancelled"
 	// RejectClosedRun: the run is delivered or cancelled.
@@ -319,7 +319,7 @@ const (
 	// ReplyAlreadyPending answers an /approve or /cancel sent while an
 	// earlier one is still being acted on.
 	ReplyAlreadyPending ReplyKind = "already_pending"
-	// ReplyCancelled answers a /retry that a /cancel overtook.
+	// ReplyCancelled answers a /continue that a /cancel overtook.
 	ReplyCancelled ReplyKind = "cancelled"
 )
 
@@ -332,7 +332,7 @@ type RunView struct {
 	Reason           string
 	PhaseLeft        contracts.FeatureRequestStatus
 	Commands         []github.CommandName
-	// Cap is set when a /retry was refused for a cap still exceeded.
+	// Cap is set when a /continue was refused for a cap still exceeded.
 	Cap *CapCheck
 }
 
@@ -363,7 +363,7 @@ type CapCheck struct {
 	MonthCap             float64
 }
 
-// ResumeTaskInput reopens a task in needs_attention for a /retry.
+// ResumeTaskInput reopens a task in needs_attention for a /continue.
 type ResumeTaskInput struct {
 	TaskID string
 	Actor  string

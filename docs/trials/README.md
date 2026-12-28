@@ -20,7 +20,7 @@ docs/trials/local/
 
 A trial is one label. The owner files an issue, applies the trigger label, and `/approve`s the plan. That makes one feature request, and the trial is that feature request from label to its final state.
 
-- `/retry` after a stop continues the same trial. It is not a new one.
+- `/continue` after a stop continues the same trial. It is not a new one.
 - A trial ends `delivered` (the pull request's CI passed and the draft was flipped to ready, decision 0014), `needs_attention` (counted as unresolved), or `cancelled`.
 - Whether the two required cancellations are 2 of the 10 trials or extra runs on top of them is decided at the start of 10b and recorded in the log's header. The report gives `cancelled` its own count, so it supports either reading.
 
@@ -57,7 +57,7 @@ Save the issue exactly as filed, with its title and the base SHA its plan pinned
 | CI result | the latest `pr_ci_results` row: passed or failed, and the check names |
 | Cost | `cost_usd` from the report |
 | Duration | `approve_to_delivered` from the report, plus agent time |
-| Notes | what broke, what was fixed and in which commit, `/retry`s, cancellations |
+| Notes | what broke, what was fixed and in which commit, `/continue`s, cancellations |
 
 ## The report
 

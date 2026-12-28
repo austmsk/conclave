@@ -116,7 +116,7 @@ func TestRaiseOpensIssue(t *testing.T) {
 	}
 	for _, want := range []string{
 		"**What happened:**", "**Where:** `octo/tally` issue 7", "**Already done:**", "**What you must do:**",
-		"docs/runbooks.md#budget-cap", "conclave-alert-key: budget_cap:0b4f6c1e", "conclave-alert-occurrence: budget_cap:0b4f6c1e-3a3e-4f54-9c39-6f3d0f1f8a10:4",
+		"docs/runbooks.md#budget-cap", "comment /continue on the issue", "conclave-alert-key: budget_cap:0b4f6c1e", "conclave-alert-occurrence: budget_cap:0b4f6c1e-3a3e-4f54-9c39-6f3d0f1f8a10:4",
 	} {
 		if !strings.Contains(is.Body, want) {
 			t.Errorf("body lacks %q:\n%s", want, is.Body)
@@ -124,6 +124,9 @@ func TestRaiseOpensIssue(t *testing.T) {
 	}
 	if strings.Contains(is.Body, "octo/tally#7") {
 		t.Error("body cross-links the run's issue")
+	}
+	if strings.Contains(is.Body, "/retry") {
+		t.Errorf("body names /retry, which the owner no longer types:\n%s", is.Body)
 	}
 	if lines := readLog(t, path); len(lines) != 2 || lines[1].Outcome != "delivered" || lines[1].Issue != d.Issue {
 		t.Fatalf("log %+v", lines)

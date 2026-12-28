@@ -58,6 +58,26 @@ func TestValidCommandsOrder(t *testing.T) {
 	}
 }
 
+// TestSignalNames pins each command's signal to its literal wire name.
+// Runs already waiting listen on these names, and the server signals
+// them, so changing one strands those runs. The rest of the suite sends
+// through SignalName and would not notice. /continue arrives on "retry".
+func TestSignalNames(t *testing.T) {
+	want := map[github.CommandName]string{
+		github.CommandApprove: "approve",
+		github.CommandRevise:  "revise",
+		github.CommandAsk:     "ask",
+		github.CommandCancel:  "cancel",
+		github.CommandStatus:  "status",
+		github.CommandRetry:   "retry",
+		github.CommandHelp:    "help",
+	}
+	equal(t, "commands pinned", len(want), len(commandNames))
+	for _, name := range commandNames {
+		equal(t, fmt.Sprintf("signal for /%s", name.Word()), SignalName(name), want[name])
+	}
+}
+
 // TestRecentIDs is the bounded set of seen comment IDs: a repeat is seen,
 // and the oldest ID is forgotten once the set is full.
 func TestRecentIDs(t *testing.T) {

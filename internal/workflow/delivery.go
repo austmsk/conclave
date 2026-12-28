@@ -79,7 +79,7 @@ func (f *featureRun) deliver(ctx workflow.Context, res TaskResult) error {
 // draft, wait for CI, and mark it ready; then the feature request is
 // delivered. A step that stops moves the feature request to
 // needs_attention with its reason, and an error goes to the caller, which
-// routes it there with reason error. /retry calls deliverPR again from
+// routes it there with reason error. /continue calls deliverPR again from
 // the start; every activity resumes from the pull_requests row, so
 // nothing already done is done twice. A /cancel between steps, or during
 // the CI wait, ends delivery and the caller closes the run.
@@ -138,7 +138,7 @@ func (f *featureRun) stopped(ctx workflow.Context, out activity.DeliveryStep) bo
 }
 
 // awaitCI reads the required checks every ci.PollEvery until they have
-// completed or ci.Timeout has passed since this entry, so a /retry after
+// completed or ci.Timeout has passed since this entry, so a /continue after
 // a CI stop waits the whole timeout again. It reports whether CI passed;
 // a failure or a timeout has moved the feature request to
 // needs_attention, and a /cancel has ended the wait. The wait is a

@@ -4,7 +4,7 @@
 
 ## In one paragraph
 
-A passed task now becomes a pull request. The `pr_writer` model writes a title, summary, risks and a Conventional Commits subject. Platform code builds one commit from the gated artifact, authored by the App's bot, and pushes it to `agent/<issue>/integration`. It then rebases the diff once onto the default branch's current head, inside a fresh sandbox, and gates the rebased artifact again in `clean_room`. The rebased commit goes to `agent/<issue>/pr-1` and opens as a **draft** pull request whose body the platform renders. The workflow polls the repository's CI check runs on a timer. When every required check passes, the draft is marked ready and the feature request moves `executing → delivered`. Before this ticket no run could reach `delivered`. Every step is recorded in a new `pull_requests` row, written ahead of each outside action, so a Temporal retry or an owner's `/retry` resumes without a second model call, push or pull request.
+A passed task now becomes a pull request. The `pr_writer` model writes a title, summary, risks and a Conventional Commits subject. Platform code builds one commit from the gated artifact, authored by the App's bot, and pushes it to `agent/<issue>/integration`. It then rebases the diff once onto the default branch's current head, inside a fresh sandbox, and gates the rebased artifact again in `clean_room`. The rebased commit goes to `agent/<issue>/pr-1` and opens as a **draft** pull request whose body the platform renders. The workflow polls the repository's CI check runs on a timer. When every required check passes, the draft is marked ready and the feature request moves `executing → delivered`. Before this ticket no run could reach `delivered`. Every step is recorded in a new `pull_requests` row, written ahead of each outside action, so a Temporal retry or an owner's `/continue` resumes without a second model call, push or pull request.
 
 ## Why it exists
 
@@ -21,14 +21,14 @@ The workflow side is `internal/workflow/delivery.go`. `FeatureWorkflow` reads `G
 5. **The CI wait** (`featureRun.awaitCI`). The deadline is `workflow.Now` plus the timeout, set fresh on every entry. `ReadChecks` calls `github.App.ListCheckRuns` on the head commit, and `evaluateChecks` decides. Only runs whose App is the configured `check_app` count, and the newest run of each required name wins. A completed non-passing check fails at once. A completed read is appended to `pr_ci_results`, deduplicated by an observation hash of the runs seen. Between reads the workflow waits with `AwaitWithTimeout`, which wakes early for `/cancel`. A failure stops with `ci_failed`, and a deadline passed with `ci_timeout`.
 6. **`MarkReady`** requires the latest CI result to be a pass on the head commit. It calls `github.App.MarkPullRequestReady`, which reads the PR, refuses one not opened by this App's bot, does nothing if it is not a draft, and otherwise sends the GraphQL `markPullRequestReadyForReview` mutation. `ready_at` is recorded, and the workflow moves to `delivered`.
 
-A step with a `Stop` moves the feature request to `needs_attention` with `FeatureReason(stop, detail)`; an error goes there with reason `error`. `/retry` from such a stop runs `deliverPR` again from step 1 (ticket 8b's `resumeExecute` keeps the passed task), and each step resumes from the row.
+A step with a `Stop` moves the feature request to `needs_attention` with `FeatureReason(stop, detail)`; an error goes there with reason `error`. `/continue` from such a stop runs `deliverPR` again from step 1 (ticket 8b's `resumeExecute` keeps the passed task), and each step resumes from the row.
 
 ### Storage
 
 Migration `00009_pull_requests.sql` adds two tables:
 
 - **`pull_requests`**: one row per delivered attempt, holding the identity, branches, original base and hash, and the pr_writer's output and commit message. The step columns are `landed_commit`, `base_sha`, `rebased_artifact_hash`, `head_commit`, `number`/`node_id`/`url` and `ready_at`. A trigger refuses any change to a filled one, even by the owner. The application role may UPDATE only those columns. Access goes through `store.SetPullRequestValue`, `SetPullRequestOpened` and `MarkPullRequestReady`, where the same value again is a no-op and a different value is `ErrAlreadyRecorded`.
-- **`pr_ci_results`**: append-only, one row per completed observation. `LatestCIResult` is the PR's CI result. A re-run of CI followed by `/retry` adds a row rather than overwriting one.
+- **`pr_ci_results`**: append-only, one row per completed observation. `LatestCIResult` is the PR's CI result. A re-run of CI followed by `/continue` adds a row rather than overwriting one.
 
 ### What each activity does after a crash
 
@@ -74,13 +74,13 @@ Migration `00009_pull_requests.sql` adds two tables:
 - **CI must pass, and only real CI counts.** `TestEvaluateChecks` is one case per rule, including another App spoofing a required check name. `TestMarkReadyNeedsPassingCI` covers a failed result. `TestCIPollsUntilTimeout` and `TestCIPassesAfterPolling` cover the timer loop.
 - **The model cannot steer the commit or close an issue.** `TestPRWriterCannotForgeTrailers`, `TestPRWriterCannotCloseIssues`, `TestPRWriterRequestKeepsUntrustedOutOfSystem` and `TestParsePRWriterOutput` cover the pr_writer, and `TestWritePullRequestRepair` covers the one repair.
 - **The pr_writer is a configured role.** `TestWritePullRequestUsesConfiguredRole` shows a worker without a pr_writer spec refuses with no model call, and a spec with `MaxSteps: 1` makes no repair.
-- **`/retry` resumes without repeating work.** `TestDeliveryStopThenRetry` has one row per stop point and shows a `/retry` reaches delivered with one model call, one landing, one PR and one ready mark. `TestRebaseConflictRetryStopsAgain` shows a conflict stops again with no push or PR, and `TestCancelDuringCIWait` shows `/cancel` mid-wait reaches cancelled.
+- **`/continue` resumes without repeating work.** `TestDeliveryStopThenRetry` has one row per stop point and shows a `/continue` reaches delivered with one model call, one landing, one PR and one ready mark. `TestRebaseConflictRetryStopsAgain` shows a conflict stops again with no push or PR, and `TestCancelDuringCIWait` shows `/cancel` mid-wait reaches cancelled.
 - **The records hold.** `TestPullRequestWriteOnceHoldsForOwner` and `TestAppRoleCannotRewritePullRequests` attempt the rewrites. `TestCommitDiffDeterministic` shows the same inputs give the same SHA.
 - **Old and new runs replay.** `TestReplayMidAttempt` now also replays `testdata/feature-mid-ci.json`, a v9 run captured from Temporal while it waited on CI. The pre-9 fixtures still replay.
 
 ## Left open
 
-- **Conflicts don't rerun the task.** FR-S19 says a finalization conflict reruns the task from the new base. Here it stops in `rebase_conflict`, and `/retry` meets the same conflict because the base is recorded write-once. `/cancel` is the way out until Milestone 4 (decision 0014).
+- **Conflicts don't rerun the task.** FR-S19 says a finalization conflict reruns the task from the new base. Here it stops in `rebase_conflict`, and `/continue` meets the same conflict because the base is recorded write-once. `/cancel` is the way out until Milestone 4 (decision 0014).
 - **Only check runs are read.** CI that reports through the commit statuses API is not seen, and lists over 1,000 runs are cut at the page limit.
 - **Leftover branches from an earlier run block a new one.** If an earlier feature request on the same issue left `agent/<n>/integration` behind, `Land`'s lease refuses it and the run stops with reason `error`. Branch cleanup (FR-S20) is Milestone 4's.
 - **The plan is named, not linked.** The body names the plan by ID and version and the issue it was approved on, because the plan comment's ID is not stored.
@@ -99,5 +99,5 @@ Migration `00009_pull_requests.sql` adds two tables:
 2. The worker dies after `OpenPullRequest`'s `CreatePullRequest` call succeeds. What happens on the retry, and which two mechanisms stop a second PR?
 3. Why does the rebase run `git apply --3way` in a sandbox, not on the host, when the commits are built on the host?
 4. What stops another GitHub App with `checks: write` from marking the PR ready?
-5. After `ci_failed`, the owner re-runs CI on GitHub and sends `/retry`. Which activities do real work, and where does the new CI result go?
+5. After `ci_failed`, the owner re-runs CI on GitHub and sends `/continue`. Which activities do real work, and where does the new CI result go?
 6. Why does a run started before this ticket still end in the stub's `needs_attention`?
