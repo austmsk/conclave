@@ -247,7 +247,7 @@ func (r *attemptRun) errored(ctx context.Context, reason contracts.FailureReason
 }
 
 // finish moves the attempt to its terminal state with its usage, actual
-// model and provider, and report, on a context detached from ctx so a
+// model, provider and effort, and report, on a context detached from ctx so a
 // cancelled attempt is still recorded. A finish that already landed is
 // success. It returns the outcome as recorded.
 func (r *attemptRun) finish(ctx context.Context, to contracts.AttemptState, reason contracts.FailureReason) (AttemptOutcome, error) {
@@ -258,7 +258,8 @@ func (r *attemptRun) finish(ctx context.Context, to contracts.AttemptState, reas
 			AttemptID: r.in.AttemptID, Revision: r.row.Revision, To: to, Reason: reason,
 			Actor: store.ActorWorkflow(r.info.WorkflowExecution.ID),
 			Usage: r.out.Usage, Model: r.out.Provenance.Model, Provider: r.out.Provenance.Provider,
-			Report: r.report,
+			Effort: r.out.Provenance.Effort,
+			Report: r.report, RefusalCategory: r.refusalCategory(reason),
 		}))
 	})
 	var wrong *store.WrongStateError
@@ -270,6 +271,16 @@ func (r *attemptRun) finish(ctx context.Context, to contracts.AttemptState, reas
 		return AttemptOutcome{}, err
 	}
 	return row.outcome(), nil
+}
+
+// refusalCategory is the session's category when the attempt is recorded
+// refused. Another reason, such as a cancellation that overrode the
+// session's, records none.
+func (r *attemptRun) refusalCategory(reason contracts.FailureReason) string {
+	if reason != contracts.ReasonRefused {
+		return ""
+	}
+	return r.out.RefusalCategory
 }
 
 // cancelled reports whether ctx was cancelled, as Temporal cancels an

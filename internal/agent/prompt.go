@@ -100,6 +100,12 @@ func writeConstraints(b *strings.Builder, c contracts.Constraints) {
 			"A larger change fails, so make the smallest change that meets the acceptance criteria and leave unrelated code as it is.\n",
 			c.MaxChangedLines)
 	}
+	if c.MaxChangedFiles > 0 {
+		fmt.Fprintf(b, "- The diff may touch at most %d files, binary files included.\n", c.MaxChangedFiles)
+	}
+	if c.MaxDiffBytes > 0 {
+		fmt.Fprintf(b, "- The raw diff may be at most %d bytes.\n", c.MaxDiffBytes)
+	}
 	if len(c.ProtectedPaths) > 0 {
 		fmt.Fprintf(b, "- Changing a protected path fails: %s\n", strings.Join(c.ProtectedPaths, ", "))
 	}

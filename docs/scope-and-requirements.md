@@ -35,7 +35,8 @@ Every requirement has an ID (for example `FR-S2`). Tickets, tests, and success c
 
 **Milestone 2: Evaluation harness**
 - The `test_writer` role and the hidden-test split are in place before any benchmark results are generated
-- A replay benchmark of at least 20 tasks built from the owner's repositories, plus a SWE-bench Verified subset
+- A frozen benchmark of at least 30 internal tasks across Python, JS/TS and Java, drawn from recent public pull requests and authored tasks, plus a SWE-bench Verified subset reported separately
+- Official results use at least three seeds per task, and two runs on the same frozen tasks can be compared task by task
 - A generated report showing resolve rate, cost per resolved task, and time per task
 - Every result records model versions, prompt versions, and configuration; flaky tests are detected and excluded
 

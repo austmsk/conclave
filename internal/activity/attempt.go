@@ -60,7 +60,8 @@ func (a *Activities) prepareAttempt(ctx context.Context, in PrepareAttemptInput)
 	}
 	return AttemptRef{
 		AttemptID: at.ID, Ordinal: at.Ordinal, Revision: at.Revision, State: at.State, Reason: at.Reason,
-		ArtifactHash: at.ArtifactHash, Timeout: AttemptTimeout(spec, cfg.Sandbox.CommandTimeout),
+		RefusalCategory: at.RefusalCategory,
+		ArtifactHash:    at.ArtifactHash, Timeout: AttemptTimeout(spec, cfg.Sandbox.CommandTimeout),
 	}, nil
 }
 

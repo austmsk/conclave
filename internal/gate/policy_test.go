@@ -237,6 +237,8 @@ func TestPolicyConstraints(t *testing.T) {
 	got := p.Constraints()
 	want := contracts.Constraints{
 		MaxChangedLines:       123,
+		MaxChangedFiles:       4,
+		MaxDiffBytes:          5,
 		ProtectedPaths:        append(slices.Clone(defaultProtectedPaths), "infra/"),
 		ExecutionSurfacePaths: append(slices.Clone(defaultExecutionSurfacePaths), "tools/hook.sh"),
 	}

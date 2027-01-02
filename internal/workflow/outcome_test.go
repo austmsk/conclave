@@ -85,6 +85,11 @@ var outcomeRows = []struct {
 		wantMoves: []string{toApproval, toExecuting, "executing>needs_attention attempt_failed", toCancelled},
 	},
 	{
+		name: "the model declines: one attempt, needs_attention with the category", run: refuses("cyber"),
+		wantAttempts: []string{"failed/refused"}, wantTask: contracts.TaskCancelled,
+		wantMoves: []string{toApproval, toExecuting, "executing>needs_attention attempt_failed:refused:cyber", toCancelled},
+	},
+	{
 		name: "errored once: a new ordinal, which passes", run: erroredThenPassed,
 		wantAttempts: []string{"errored/provider_error", "passed/"}, wantTask: contracts.TaskDone, wantOpens: 1,
 		wantMoves: []string{toApproval, toExecuting, toDelivered},
@@ -161,6 +166,39 @@ func TestOutcomeTaskStatusBeforeCancel(t *testing.T) {
 			equal(t, "task before cancel", before, tt.want)
 		})
 	}
+}
+
+// TestPreparedRefusalKeepsCategory: an attempt already finished when
+// PrepareAttempt runs takes its outcome from the AttemptRef, the category
+// included, and no agent runs.
+func TestPreparedRefusalKeepsCategory(t *testing.T) {
+	w := newWorld()
+	w.attempts = []fakeAttempt{{state: contracts.AttemptFailed, reason: contracts.ReasonRefused, category: "cyber"}}
+	env := newEnv(t, w)
+	approveThenCancel(env)
+	env.ExecuteWorkflow(FeatureWorkflow, featureInput())
+	checkCompleted(t, env)
+	equal(t, "agent runs", w.called("RunAttempt"), 0)
+	equalSlices(t, "feature request moves", w.moves(),
+		[]string{toApproval, toExecuting, "executing>needs_attention attempt_failed:refused:cyber", toCancelled})
+}
+
+// TestContinueAfterRefusal: a refusal rules out only the automatic retry;
+// /continue starts the next ordinal.
+func TestContinueAfterRefusal(t *testing.T) {
+	w := newWorld()
+	w.run = func(ctx context.Context, w *world, n int) (activity.AttemptOutcome, error) {
+		if n == 1 {
+			return refuses("cyber")(ctx, w, n)
+		}
+		return w.finish(n, contracts.AttemptPassed, ""), nil
+	}
+	env := newEnv(t, w)
+	signalAfter(env, time.Minute, command(github.CommandApprove, 1))
+	signalAfter(env, time.Hour, command(github.CommandRetry, 2))
+	env.ExecuteWorkflow(FeatureWorkflow, featureInput())
+	checkCompleted(t, env)
+	equalSlices(t, "attempts", w.attemptStates(), []string{"failed/refused", "passed/"})
 }
 
 // TestNonRetryableErrorOutsideAttempt routes a step that fails for good

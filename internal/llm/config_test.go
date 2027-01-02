@@ -113,6 +113,8 @@ func TestLoadConfigRejects(t *testing.T) {
 		{"price not a number", [2]string{"input_usd_per_mtok: 5", "input_usd_per_mtok: .nan"}},
 		{"infinite price", [2]string{"output_usd_per_mtok: 75", "output_usd_per_mtok: .inf"}},
 		{"negative cache price", [2]string{"input_usd_per_mtok: 15", "input_usd_per_mtok: 15\n    cache_read_usd_per_mtok: -1"}},
+		{"unknown effort", [2]string{"    model: claude-opus-5\n    fallbacks", "    effort: extreme\n    model: claude-opus-5\n    fallbacks"}},
+		{"effort in capitals", [2]string{"    model: claude-opus-5\n    fallbacks", "    effort: High\n    model: claude-opus-5\n    fallbacks"}},
 		{"empty primary", [2]string{"model: claude-opus-5\n    fallbacks", "model: \"\"\n    fallbacks"}},
 	}
 	for _, tc := range cases {
@@ -151,7 +153,7 @@ func TestDeployedConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("config with placeholders filled: %v", err)
 	}
-	if cfg.Roles[contracts.RoleImplementer].Model != "claude-fable-5-1" {
+	if route := cfg.Roles[contracts.RoleImplementer]; route.Model != "claude-fable-5-1" || route.Effort != "high" {
 		t.Fatalf("implementer route %+v", cfg.Roles[contracts.RoleImplementer])
 	}
 }

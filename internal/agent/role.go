@@ -9,7 +9,9 @@ import (
 // Implementer is the Milestone 1 implementer role (docs/agent-roles.md).
 // Its PromptVersion names systemPrompt and the layout of taskMessage;
 // change either and change the version. v2 added the Constraints section
-// to the task message (ticket 10b, trial 6).
+// to the task message (ticket 10b, trial 6). v3 states all three size
+// caps, and marks the attempts made after effort, thinking replay and
+// refusal handling landed.
 //
 // It has every Milestone 1 tool. request_dependency waits for Milestone
 // 3; until then a dependency the change needs goes in the finish report.
@@ -28,7 +30,7 @@ import (
 //   - MaxRepeatErrors 3 identical failures.
 var Implementer = contracts.RoleSpec{
 	Role:          contracts.RoleImplementer,
-	PromptVersion: "implementer-v2",
+	PromptVersion: "implementer-v3",
 	Tools: []contracts.ToolName{
 		contracts.ToolReadFile,
 		contracts.ToolListDir,

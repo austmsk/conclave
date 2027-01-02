@@ -26,13 +26,14 @@ type AttemptParams struct {
 
 	// Provenance is what the router is configured to use for the role.
 	// Every field is required: the columns are NOT NULL because Milestone
-	// 2 groups results by them. FinishAttempt records the model that
+	// 2 groups results by them. Effort is the exception: empty means none is
+	// sent. FinishAttempt records the model, provider and effort that
 	// actually answered.
 	Provenance contracts.Provenance
 }
 
 const attemptColumns = `id::text, task_id::text, ordinal, state, coalesce(reason, ''), revision,
-	role, prompt_version, model, provider,
+	role, prompt_version, model, provider, coalesce(effort, ''), coalesce(refusal_category, ''),
 	input_tokens, output_tokens, cost_usd::float8, steps,
 	coalesce(artifact_hash, ''), report, started_at, finished_at, sandbox_released_at`
 
@@ -44,6 +45,7 @@ func scanAttempt(row pgx.Row, extra ...any) (contracts.Attempt, error) {
 	var finished, released *time.Time
 	dest := []any{&a.ID, &a.TaskID, &a.Ordinal, &a.State, &a.Reason, &a.Revision,
 		&a.Provenance.Role, &a.Provenance.PromptVersion, &a.Provenance.Model, &a.Provenance.Provider,
+		&a.Provenance.Effort, &a.RefusalCategory,
 		&a.Usage.InputTokens, &a.Usage.OutputTokens, &a.Usage.CostUSD, &a.Usage.Steps,
 		&a.ArtifactHash, &report, &a.StartedAt, &finished, &released}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
@@ -68,12 +70,12 @@ func CreateAttempt(ctx context.Context, db DBTX, p AttemptParams) (contracts.Att
 		return contracts.Attempt{}, false, fmt.Errorf("creating attempt: %w", err)
 	}
 	pv := p.Provenance
-	const insert = `INSERT INTO attempts (task_id, ordinal, state, role, prompt_version, model, provider)
-		SELECT $1::uuid, $2::integer, 'running', $3::text, $4::text, $5::text, $6::text
+	const insert = `INSERT INTO attempts (task_id, ordinal, state, role, prompt_version, model, provider, effort)
+		SELECT $1::uuid, $2::integer, 'running', $3::text, $4::text, $5::text, $6::text, NULLIF($7::text, '')
 		WHERE EXISTS (SELECT 1 FROM tasks WHERE id = $1)
 		ON CONFLICT (task_id, ordinal) DO NOTHING
 		RETURNING ` + attemptColumns
-	a, err := scanAttempt(db.QueryRow(ctx, insert, p.TaskID, p.Ordinal, string(pv.Role), pv.PromptVersion, pv.Model, pv.Provider))
+	a, err := scanAttempt(db.QueryRow(ctx, insert, p.TaskID, p.Ordinal, string(pv.Role), pv.PromptVersion, pv.Model, pv.Provider, pv.Effort))
 	if err == nil {
 		return a, true, nil
 	}
@@ -110,7 +112,8 @@ func checkAttemptParams(p AttemptParams) error {
 			return err
 		}
 	}
-	return nil
+	// Effort is optional: empty means none was sent.
+	return checkText("effort", pv.Effort)
 }
 
 // SetAttemptSandbox records the sandbox an attempt runs in, before any
@@ -236,6 +239,15 @@ type FinishParams struct {
 	Model    string
 	Provider string
 
+	// Effort is what the answering model was asked for. Empty is a real
+	// value, none was sent, so it is written whenever Model is set, and the
+	// recorded value is kept when Model is empty. It needs a Model.
+	Effort string
+
+	// RefusalCategory is what the model declined over. Only an attempt whose
+	// Reason is refused may have one.
+	RefusalCategory string
+
 	// Report is the agent's completion report, or nil when it made none.
 	Report *contracts.CompletionReport
 }
@@ -244,7 +256,8 @@ type FinishParams struct {
 const maxCostUSD = 999_999.999999
 
 // FinishAttempt moves a running attempt to its terminal state and records
-// its usage, actual model and provider, report and finish time, in tx.
+// its usage, actual model, provider and effort, report and finish time, in
+// tx.
 //
 // Transition runs first, and the columns are written only when it
 // succeeded. A retry after a committed success therefore gets
@@ -273,11 +286,12 @@ func FinishAttempt(ctx context.Context, tx pgx.Tx, p FinishParams) error {
 	const record = `UPDATE attempts SET
 			input_tokens = $2, output_tokens = $3, cost_usd = $4, steps = $5,
 			model = coalesce(NULLIF($6, ''), model), provider = coalesce(NULLIF($7, ''), provider),
-			report = $8::jsonb, finished_at = now(), updated_at = now()
-		WHERE id = $1 AND state = $9 AND revision = $10`
+			effort = CASE WHEN $6 = '' THEN effort ELSE NULLIF($12, '') END,
+			report = $8::jsonb, refusal_category = NULLIF($9, ''), finished_at = now(), updated_at = now()
+		WHERE id = $1 AND state = $10 AND revision = $11`
 	u := p.Usage
 	tag, err := tx.Exec(ctx, record, p.AttemptID, u.InputTokens, u.OutputTokens, u.CostUSD, u.Steps,
-		p.Model, p.Provider, report, string(p.To), p.Revision+1)
+		p.Model, p.Provider, report, p.RefusalCategory, string(p.To), p.Revision+1, p.Effort)
 	if err != nil {
 		return fmt.Errorf("recording outcome of attempt %s: %w", p.AttemptID, err)
 	}
@@ -302,10 +316,18 @@ func checkFinish(p FinishParams) (*string, error) {
 	if err := checkFinishReason(p.To, p.Reason); err != nil {
 		return nil, err
 	}
+	if p.RefusalCategory != "" && p.Reason != contracts.ReasonRefused {
+		return nil, fmt.Errorf("a refusal category needs reason %s, got %q", contracts.ReasonRefused, p.Reason)
+	}
+	if p.Effort != "" && p.Model == "" {
+		return nil, fmt.Errorf("effort %q given without the model it was asked of", p.Effort)
+	}
 	if err := checkUsage(p.Usage); err != nil {
 		return nil, err
 	}
-	for _, f := range []struct{ name, v string }{{"actor", p.Actor}, {"model", p.Model}, {"provider", p.Provider}} {
+	for _, f := range []struct{ name, v string }{
+		{"actor", p.Actor}, {"model", p.Model}, {"provider", p.Provider}, {"refusal category", p.RefusalCategory}, {"effort", p.Effort},
+	} {
 		if err := checkText(f.name, f.v); err != nil {
 			return nil, err
 		}

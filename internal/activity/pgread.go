@@ -106,15 +106,17 @@ type attemptRow struct {
 	ArtifactHash string
 	SandboxID    string
 	Released     bool
+
+	RefusalCategory string
 }
 
 const attemptRowColumns = `id::text, task_id::text, ordinal, state, coalesce(reason, ''), revision,
-	coalesce(artifact_hash, ''), coalesce(sandbox_id, ''), sandbox_released_at IS NOT NULL`
+	coalesce(artifact_hash, ''), coalesce(sandbox_id, ''), sandbox_released_at IS NOT NULL, coalesce(refusal_category, '')`
 
 func scanAttemptRow(row pgx.Row) (attemptRow, error) {
 	var r attemptRow
 	err := row.Scan(&r.AttemptID, &r.TaskID, &r.Ordinal, &r.State, &r.Reason, &r.Revision,
-		&r.ArtifactHash, &r.SandboxID, &r.Released)
+		&r.ArtifactHash, &r.SandboxID, &r.Released, &r.RefusalCategory)
 	return r, err
 }
 
@@ -131,7 +133,10 @@ func readAttempt(ctx context.Context, db store.DBTX, attemptID string) (attemptR
 
 // outcome is the attempt's recorded outcome.
 func (r attemptRow) outcome() AttemptOutcome {
-	return AttemptOutcome{AttemptID: r.AttemptID, State: r.State, Reason: r.Reason, ArtifactHash: r.ArtifactHash}
+	return AttemptOutcome{
+		AttemptID: r.AttemptID, State: r.State, Reason: r.Reason, ArtifactHash: r.ArtifactHash,
+		RefusalCategory: r.RefusalCategory,
+	}
 }
 
 // attemptsWhere lists attempts matching a fixed condition. where is a

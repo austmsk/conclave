@@ -24,6 +24,8 @@ var errWallClock = errors.New("session wall clock exhausted")
 // The outcomes:
 //   - a valid finish returns the report with Reason empty and a nil
 //     error;
+//   - a reply declining the task returns Reason refused, with its
+//     RefusalCategory, and a nil error; no call in that reply runs;
 //   - a limit (steps, tokens, the attempt budget, wall clock, repeated
 //     identical failures) or a second invalid report returns its Reason
 //     and a nil error: the agent failed, the platform did not;

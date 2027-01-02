@@ -63,7 +63,7 @@ The loop itself has to be correct in the ways `RL-6` warns about:
    - The *attempt* budget (`llm.BudgetError` of kind `attempt`) ends the session with `token_limit`.
    - The feature-request and monthly caps are the platform's problem, not the agent's. They come back as an error with no `Reason`, still matching `llm.ErrBudgetExceeded`, so ticket 8 can route them to `needs_attention`.
    - Anything else is `provider_error`.
-3. **After the reply:** usage is added up, and a reply that pushes past `MaxTokens` ends the session before any of its calls run.
+3. **After the reply:** usage is added up. If the model declined the task, the session ends with `refused` and nothing in the reply runs ([ticket M2-1a](m2-1a-effort-thinking-and-refusals.md)). Otherwise, a reply that pushes past `MaxTokens` ends the session before any of its calls run.
 4. **A reply with no tool call** gets one "call finish" nudge. That uses the session's single repair.
 5. **Each call, in order**, with every call ID answered:
    - **Step limit.** It is checked before each call: `MaxSteps = N` allows exactly N calls. Calls a stop leaves unrun are still answered, and recorded as `not executed: <reason>`.

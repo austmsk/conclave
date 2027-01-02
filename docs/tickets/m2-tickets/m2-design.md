@@ -36,9 +36,9 @@ Four principles, all *decided*:
 
 **Requirement changes already made** (decision 0017): FR-A2, FR-S7, threat T2, the `test_writer` row in `agent-roles.md`, and exit-checklist item 5.
 
-**Requirement changes still to make** (wording *confirmed*; not yet applied to those files):
+**Requirement changes made by ticket 1a, 2027-01-02** (wording *confirmed*):
 
-| Where | Today | Confirmed wording |
+| Where | Before | Confirmed wording |
 |---|---|---|
 | `scope-and-requirements.md`, Milestone 2 success criteria | "A replay benchmark of at least 20 tasks built from the owner's repositories, plus a SWE-bench Verified subset" | "A frozen benchmark of at least 30 internal tasks across Python, JS/TS and Java, drawn from recent public pull requests and authored tasks, plus a SWE-bench Verified subset reported separately" |
 | Same list | (none) | "Official results use at least three seeds per task, and two runs on the same frozen tasks can be compared task by task" |
@@ -59,7 +59,7 @@ The outline's section 3 checked every seam against the code on 2026-11-16. This 
 | `sandboxes.yaml` | Keyed per repository | Allow a per-task image |
 | Blob store | One directory, namespaced by repository | Add a second directory for fixtures |
 | Sweep cutoff | Counts queue wait as sandbox age | Bound in-flight work in the runner |
-| Effort, thinking replay, refusals | Missing or wrong | Three contract changes, section 12 |
+| Effort, thinking replay, refusals | Missing or wrong | Contract changes, section 12 |
 | `trial_report.sql` | Exists | The report generator starts from it |
 
 ## 4. Architecture
@@ -397,7 +397,7 @@ One outcome per `run_task`. Precedence runs top to bottom: the first row that ap
 - Caching does not change what the model outputs, so cached and uncached attempts are comparable. The agent loop's history only grows, which is what caching needs, and it fits thinking replay.
 - The router config already holds cache write and read prices, and the adapter already reads the cache usage fields, so cost accounting needs no change.
 - **TTL:** the 5-minute default. A cache read refreshes it, but the clock runs from each request's start, so a long model turn followed by a slow `run_tests` can let it lapse. Ticket 2 counts cache writes after the first step. If lapses are common, the 1-hour TTL (2× the write price) is set in the deploy set and recorded in the run snapshot.
-- This is an adapter change with no contract change. It needs a dated amendment to decision 0008.
+- The request side is an adapter change. Counting cache writes needs the cache tokens stored, which is a contract change and two columns on `cost_events` and `attempts` (section 12; corrected 2027-01-02). It needs a dated amendment to decision 0008.
 
 **Haiku 5.5 for development passes.** Development runs check the pipeline, not the model: datasets load, Grade runs, rows reconcile. They run the implementer on `claude-haiku-5-5`.
 - Development results are never reported as benchmark results, and never compared with official ones. The run snapshot records the model, so the two cannot be confused.
@@ -408,7 +408,7 @@ One outcome per `run_task`. Precedence runs top to bottom: the first row that ap
 - It changes how the agent works, so it applies to production attempts as well as benchmark ones, through the same adapter and role configuration. Otherwise the benchmark would measure an agent that production does not run.
 - Its value is not guessed. Ticket 2 measures tokens per passing attempt without it and sets the value from that, with a margin. The minimum is 20,000 tokens. Attempts after that carry the value in their provenance, and the run snapshot records it.
 - The budget leaves `remaining` unset: the API tracks the countdown from the history the loop resends, and the loop never rewrites that history.
-- It is a request field and a configured value per role. It needs no contract change, but it does need an entry in decision 0008's amendment.
+- It is a request field and a configured value per role. Recording it on the attempt is a contract change, `Provenance.TaskBudget` (section 12; corrected 2027-01-02), and it needs an entry in decision 0008's amendment.
 
 **A clean Haiku pass before every official run.** An official run starts only after a Haiku development pass over the same frozen dataset versions ends with no `infra_error`, `fixture_invalid` or `provenance_invalid` rows. Infrastructure faults are then found at Haiku prices, not Opus ones.
 
@@ -434,20 +434,21 @@ The local router's `monthly_usd` cap is $200. An official run needs that raised 
 
 ## 12. Contract and platform changes
 
-Contracts are reviewed by hand. These are the changes this milestone asks for, gathered for ticket 1:
+Contracts are reviewed by hand. These are the changes this milestone asks for, all made in ticket 1a. The owner approved the exact diff on 2027-01-02:
 
 | Change | Why | Decided in |
 |---|---|---|
-| `contracts.Message`: an opaque, adapter-owned field holding the assistant turn's content as received | Replay thinking blocks in their original order | Outline, 2026-11-26 |
-| `contracts.Provenance`: an effort field; `attempts.effort` column | Record the effort each attempt ran at | Outline, 2026-11-24 |
-| `StopRefusal` stop reason, `ReasonRefused` failure reason, and a place for the refusal category | A refusal is an outcome, not a provider error | Outline, 2026-11-26 |
+| `contracts.Message` and `contracts.Response`: an opaque, adapter-owned `ProviderContent` holding the assistant turn's content as received | Replay thinking blocks in their original order. The loop builds each message from a `Response`, so both need it | Outline, 2026-11-26; `Response` added by ticket 1 |
+| `contracts.Provenance`: `Effort` and `TaskBudget`; `attempts.effort` and `attempts.task_budget` columns | Record the settings each attempt ran with | Outline, 2026-11-24; `TaskBudget` is ticket 1, decision 2 |
+| `contracts.Usage` and `contracts.CostEvent`: cache write and read tokens; columns on `attempts` and `cost_events` | Tell whether caching works and whether the 5-minute TTL lapses | Ticket 1, decisions 3 and 5 |
+| `StopRefusal` stop reason, `ReasonRefused` failure reason, and `RefusalCategory` on `Response`, `SessionOutput` and `Attempt`; `attempts.refusal_category` column | A refusal is an outcome, not a provider error | Outline, 2026-11-26 |
 | `MaxChangedFiles` and `MaxDiffBytes` on `contracts.Constraints` | The implementer is told one of its three size caps (decision 0016, known gap). A benchmark task would fail on a cap the agent never saw | *Confirmed*, 2026-11-26 |
 
 Platform changes outside contracts:
 
 - `llm.RoleRoute` gains `effort`; the adapter sends it and replays thinking blocks.
 - The adapter turns on prompt caching and sends a `task_budget` from the role's configuration (section 10.4), with a dated amendment to decision 0008.
-- A refused attempt ends `failed/refused` and gets no retry ordinal. This changes `TaskWorkflow`'s routing, so it is gated with `workflow.GetVersion` and the replay fixtures must still pass.
+- A refused attempt ends `failed/refused` and gets no retry ordinal. `TaskWorkflow` already ends the task on any `failed` attempt, so this adds no workflow command and needs no `workflow.GetVersion` gate (corrected 2027-01-02). The replay fixtures must still pass unchanged.
 - `internal/gate` exports staging and gains a per-test JUnit parser. `gate.Input` is unchanged.
 - `sandboxes.yaml` accepts a per-task image.
 - A test fails if the agent loop ever edits or removes an earlier message.
@@ -461,8 +462,10 @@ One ticket per session, as in Milestone 1. Each ticket's own file will name its 
 | # | Ticket | Depends on | Review list |
 |---|---|---|---|
 | 0 | `/continue` command (already written: [`continue-command.md`](continue-command.md)) | — | RL-9 |
-| 1 | Close-out and contracts: the four contract changes; effort, thinking replay, prompt caching, task budget and refusals in the adapter and workflow | 0 | RL-6, RL-16 |
-| 2 | Vertical slice: minimal runner, evaluator worker, Grade, three hand-written Python tasks; the effort measurement | 1 | RL-2, RL-3, RL-14 |
+| 1a | Close-out and contracts ([ticket 1](ticket-1-contracts-and-adapter.md)): every contract change and the migration; effort, thinking replay, refusals and the two missing size caps | 0 | RL-6, RL-16 |
+| 1b | Prompt caching, cache token recording and `task_budget` in the adapter (same file) | 1a | RL-6, RL-16 |
+| 1c | Streaming in the adapter, with a bound for budget reservations that no longer end at ten minutes. Must land before any run above `high` effort; ticket 2 does not wait for it (decision 0008, amendment 2027-01-02) | 1b | RL-6 |
+| 2 | Vertical slice: minimal runner, evaluator worker, Grade, three hand-written Python tasks; the effort measurement | 1b | RL-2, RL-3, RL-14 |
 | 3 | Persistence and operations: the three tables, run snapshot, intent rows and reattachment, in-flight bound, benchmark worker without GitHub, several attempt workers | 2 | RL-2, RL-4, RL-13 |
 | 4 | Fixture lifecycle: `test_writer` role, qualification runs, owner sign-off | 3 | RL-11 |
 | 5 | Isolation attack tests and the canary detector | 4 | RL-20 |

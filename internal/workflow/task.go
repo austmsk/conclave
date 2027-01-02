@@ -67,7 +67,10 @@ func (t *taskRun) attempt(ctx workflow.Context, ordinal int) (res TaskResult, ne
 		return t.notRun(ctx, err)
 	}
 	defer t.release(ctx, ref.AttemptID)
-	out := activity.AttemptOutcome{AttemptID: ref.AttemptID, State: ref.State, Reason: ref.Reason, ArtifactHash: ref.ArtifactHash}
+	out := activity.AttemptOutcome{
+		AttemptID: ref.AttemptID, State: ref.State, Reason: ref.Reason, ArtifactHash: ref.ArtifactHash,
+		RefusalCategory: ref.RefusalCategory,
+	}
 	var runErr error
 	if ref.State == contracts.AttemptRunning {
 		runErr = workflow.ExecuteActivity(attemptOptions(ctx, ref.Timeout), acts.RunAttempt, activity.RunAttemptInput{
@@ -112,7 +115,10 @@ func (t *taskRun) settle(ctx workflow.Context, attemptID string) (activity.Attem
 // its activity returned, if any. The outcome table is in
 // docs/tickets/m1-tickets/ticket-8-pre-plan.md.
 func (t *taskRun) route(ctx workflow.Context, out activity.AttemptOutcome, runErr error) (TaskResult, bool, error) {
-	res := TaskResult{AttemptID: out.AttemptID, ArtifactHash: out.ArtifactHash, Reason: out.Reason}
+	res := TaskResult{
+		AttemptID: out.AttemptID, ArtifactHash: out.ArtifactHash, Reason: out.Reason,
+		RefusalCategory: out.RefusalCategory,
+	}
 	switch {
 	case out.State == contracts.AttemptPassed:
 		res.Outcome = TaskPassed

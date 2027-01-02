@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -46,6 +47,9 @@ type ProviderRequest struct {
 	Messages  []contracts.Message
 	Tools     []contracts.ToolSchema
 	MaxTokens int
+
+	// Effort is the route's reasoning effort. Empty sends none.
+	Effort string
 }
 
 // ProviderResponse is a normalized reply.
@@ -57,6 +61,12 @@ type ProviderResponse struct {
 	Text       string
 	ToolCalls  []contracts.ToolCall
 	StopReason contracts.StopReason
+
+	// ProviderContent is the reply as the provider sent it, in a form only
+	// the adapter reads, and RefusalCategory is set only when StopReason is
+	// StopRefusal. Both are contracts.Response's.
+	ProviderContent json.RawMessage
+	RefusalCategory string
 
 	// InputTokens excludes cache traffic, which vendors bill at different
 	// rates and report separately.
@@ -90,7 +100,8 @@ var (
 
 	// ErrUnsupportedReply means the provider replied, and billed, in a
 	// shape the adapter does not handle: a stop reason or content block it
-	// does not know, a refusal among them. That is a property of the API
+	// does not know. A refusal is not one: it is a normal reply with
+	// StopRefusal. An unsupported shape is a property of the API
 	// or the request, so a retry would pay for another reply of the same
 	// shape; it is permanent until the adapter is updated. A redirect, which
 	// adapters never follow, is reported the same way: the endpoint is

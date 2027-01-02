@@ -62,3 +62,17 @@ The API has moved since this record was written. The trials ran the implementer 
    - **reports token counts.** A reply that reports no usage still runs the budget out (`TestZeroUsageRepliesExhaustBudget`), so a provider cannot run unmetered. Ollama reports prompt and output counts, and the token caps then hold though the price is zero, as the configuration already allows for local providers.
    - **maps tool calls strictly** to `contracts.ToolCall`, failing on anything malformed, as this adapter does. Local models vary in how reliably they call tools.
 
+## Amendment, 2027-01-02: effort, thinking replay and refusals (ticket M2-1a)
+
+Items 1 to 3 of the amendment above are built, and item 4's rule is narrowed. Ticket M2-1b adds prompt caching and the task budget to this record. The owner settled these choices on 2026-12-30 ([ticket 1](../tickets/m2-tickets/ticket-1-contracts-and-adapter.md)).
+
+1. **Effort is set per route and recorded per attempt.** A role's route in `router.yaml` may name `effort`: `low`, `medium`, `high`, `xhigh` or `max`. It applies to every model in the role's chain. A route without one sends nothing, and the attempt records NULL, which means "the provider's default", not a level. `deploy/router.yaml` sets `high` for the implementer, the default of the model it routes to, so behaviour does not change until ticket 2 has measured.
+
+2. **Thinking is replayed.** The adapter keeps each reply's `content` array exactly as received and sends it back unchanged on the next turn, because the API rejects a modified thinking block. Three rules follow:
+   - The array is wrapped with the adapter's provider name. Another adapter ignores it and builds the turn from its text and tool calls, so a fallback to another provider still works.
+   - It is never logged or persisted, because it can hold model reasoning. The contract fields carry `json:"-"`, and `TestCanaryInThinkingNotPersisted` attempts the leak.
+   - A turn the API would refuse is not replayed: one with a thinking block that has no signature (the reply was cut off), or with an empty text block. It is built from its text and tool calls, which drops that turn's thinking. Ticket 1 does not mention this case.
+
+3. **A refusal is a normal reply, not an error.** It ends the attempt `failed/refused` with its category, and the feature request stops with `attempt_failed:refused:<category>`. There is no automatic retry and no fallback to another model. The reply's content is discarded before it is decoded, because a refusal can follow a complete tool call, which must not run. The provider's `explanation` is dropped: it could quote the request. **Every refusal is charged from its reported usage.** The API does not bill some of them and no field says which, so recorded cost can be too high and never too low.
+
+4. **Streaming is required before any run above `high` effort, not before effort is set at all.** The amendment above said streaming comes before effort is raised. The Milestone 1 trials ran Fable 5.2 at its default of `high` with turns of one to three minutes, so `high` is known to fit inside the ten-minute limit, and ticket 2 compares only `medium` and `high`. Streaming is its own ticket (1c in [`m2-design.md`](../tickets/m2-tickets/m2-design.md), section 13). Nothing in the code enforces this: a route set to `xhigh` or `max` starts, and a turn that passes ten minutes is reported as unavailable.

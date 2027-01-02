@@ -168,6 +168,12 @@ func (a *Activities) callPRWriter(ctx context.Context, d delivery, art gate.Arti
 		if err != nil {
 			return agent.PRWriterOutput{}, fmt.Errorf("pr_writer call %d for attempt %s: %w", call, d.in.AttemptID, err)
 		}
+		// A refusal fails for good: asking for a repair would only be
+		// declined again, and paid for again.
+		if resp.StopReason == contracts.StopRefusal {
+			return agent.PRWriterOutput{}, fmt.Errorf("%w: pr_writer declined to describe attempt %s (refusal category %s)",
+				errNonRetryable, d.in.AttemptID, resp.RefusalCategory)
+		}
 		tokens += resp.Usage.InputTokens + resp.Usage.OutputTokens
 		out, perr := agent.ParsePRWriterOutput(resp.Text)
 		if perr == nil {
