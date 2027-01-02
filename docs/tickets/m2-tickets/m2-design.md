@@ -402,6 +402,10 @@ One outcome per `run_task`. Precedence runs top to bottom: the first row that ap
 **Haiku 5.5 for development passes.** Development runs check the pipeline, not the model: datasets load, Grade runs, rows reconcile. They run the implementer on `claude-haiku-5-5`.
 - Development results are never reported as benchmark results, and never compared with official ones. The run snapshot records the model, so the two cannot be confused.
 - Opus stays for ticket 2's effort measurement, for `test_writer` and for official runs.
+- *Decided, 2027-01-02:* which Opus each of those uses.
+  - **The benchmark compares Opus 5 and Opus 5.5**, in the effort measurement and in official runs. Opus 5.6 is cheaper than Opus 5, but the 2026-09-01 merge cutoff (section 8) was chosen for Opus 5 and 5.5. Opus 5.6 is newer and may have seen those fixes, so adding it needs a later cutoff.
+  - **`test_writer` runs on `claude-opus-5-6`**, set in the benchmark deploy set (`deploy/bench/`). It is not a model under comparison, and it costs less than Opus 5: $4 / $20 per million tokens against $5 / $25, and $0.20 cache reads against $0.50. Opus 5.6 requires 30-day data retention on the account.
+  - **The production implementer route does not change.** Moving it from Fable to Opus 5.6 is a separate decision, judged on cost per resolved task. If it moves, its route keeps an explicit `effort`, because Opus 5.6 defaults to `medium`.
 - **Haiku 5.5 has two rate cards:** $0.10 / $0.50 per million tokens when the prompt is 100K tokens or fewer, and $0.50 / $2.50 when it is longer. The router holds one price per model, so the benchmark deploy set prices Haiku at the higher card. Cost and budget caps then never undercount; they overcount short prompts. Its cache prices follow the same card: reads at 0.1× and 5-minute writes at 1.25× the input rate.
 
 **Task budget.** The API's `task_budget` (beta `task-budgets-2026-03-13`, in `output_config`) tells the model how many tokens it has for the whole loop, and shows it a countdown. It is advisory, unlike `max_tokens`, and is meant to make an attempt wrap up instead of running into the wall clock. The two Milestone 1 wall-clock stops cost $12.97 and delivered nothing.
@@ -462,6 +466,7 @@ One ticket per session, as in Milestone 1. Each ticket's own file will name its 
 | # | Ticket | Depends on | Review list |
 |---|---|---|---|
 | 0 | `/continue` command (already written: [`continue-command.md`](continue-command.md)) | — | RL-9 |
+| 0b | `conclave resume` cancels every run started during the halt ([`resume-late-runs.md`](resume-late-runs.md)). Separate from the benchmark work; best done before 1b's live check | 1a (merged) | — |
 | 1a | Close-out and contracts ([ticket 1](ticket-1-contracts-and-adapter.md)): every contract change and the migration; effort, thinking replay, refusals and the two missing size caps | 0 | RL-6, RL-16 |
 | 1b | Prompt caching, cache token recording and `task_budget` in the adapter (same file) | 1a | RL-6, RL-16 |
 | 1c | Streaming in the adapter, with a bound for budget reservations that no longer end at ten minutes. Must land before any run above `high` effort; ticket 2 does not wait for it (decision 0008, amendment 2027-01-02) | 1b | RL-6 |
