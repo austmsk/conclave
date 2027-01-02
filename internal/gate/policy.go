@@ -480,6 +480,8 @@ func (p Policy) patternSources() [4][]string {
 func (p Policy) Constraints() contracts.Constraints {
 	return contracts.Constraints{
 		MaxChangedLines:       p.Limits.MaxChangedLines,
+		MaxChangedFiles:       p.Limits.MaxChangedFiles,
+		MaxDiffBytes:          p.Limits.MaxDiffBytes,
 		ProtectedPaths:        slices.Concat(defaultProtectedPaths, p.ProtectedPaths),
 		ExecutionSurfacePaths: slices.Concat(defaultExecutionSurfacePaths, p.ExecutionSurfacePaths),
 	}

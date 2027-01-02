@@ -39,6 +39,11 @@ const (
 	// (the feature request's or the month's) refused. The attempt did not
 	// fail on its own, and calling it a provider error would be false.
 	ReasonBudgetCap FailureReason = "budget_cap"
+
+	// ReasonRefused records an attempt whose model declined the task. The
+	// attempt is failed, not errored: the platform worked, and an errored
+	// attempt would be retried automatically, which a refusal must not be.
+	ReasonRefused FailureReason = "refused"
 )
 
 // Attempt is the durable record of one try at one task.
@@ -51,6 +56,10 @@ type Attempt struct {
 
 	State  AttemptState  `json:"state"`
 	Reason FailureReason `json:"reason,omitempty"`
+
+	// RefusalCategory is the Response's, set only when Reason is
+	// ReasonRefused.
+	RefusalCategory string `json:"refusal_category,omitempty"`
 
 	// Revision counts state changes. Compare-and-set updates match on it as
 	// well as State, so a stale retry cannot re-apply itself (RL-13).

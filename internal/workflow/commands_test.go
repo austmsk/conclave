@@ -439,29 +439,42 @@ func TestStatusCommentEditedInPlace(t *testing.T) {
 }
 
 // TestStatusCommentNamesReason checks what the comment shows in
-// needs_attention: the reason with the cap, the phase left, and the
-// commands available there.
+// needs_attention: the reason with the cap or the refusal category, the
+// phase left, and the commands available there.
 func TestStatusCommentNamesReason(t *testing.T) {
-	w := newWorld()
-	w.run = budgetRefusal(llm.BudgetMonth)
-	te := newEnv(t, w)
-	var shown activity.RunView
-	signalAfter(te, time.Minute, command(github.CommandApprove, approveID))
-	te.RegisterDelayedCallback(func() {
-		w.mu.Lock()
-		defer w.mu.Unlock()
-		if w.status != nil {
-			shown = *w.status
-		}
-	}, 2*time.Hour)
-	signalAfter(te, 24*time.Hour, command(github.CommandCancel, cancelID))
-	te.ExecuteWorkflow(FeatureWorkflow, featureInput())
-	checkCompleted(t, te)
+	cases := []struct {
+		name string
+		run  func(context.Context, *world, int) (activity.AttemptOutcome, error)
+		want string
+	}{
+		{"a cap", budgetRefusal(llm.BudgetMonth), "budget_cap:month"},
+		{"the model declined", refuses("cyber"), "attempt_failed:refused:cyber"},
+		{"declined with no category recorded", refuses(""), "attempt_failed:refused"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld()
+			w.run = tc.run
+			te := newEnv(t, w)
+			var shown activity.RunView
+			signalAfter(te, time.Minute, command(github.CommandApprove, approveID))
+			te.RegisterDelayedCallback(func() {
+				w.mu.Lock()
+				defer w.mu.Unlock()
+				if w.status != nil {
+					shown = *w.status
+				}
+			}, 2*time.Hour)
+			signalAfter(te, 24*time.Hour, command(github.CommandCancel, cancelID))
+			te.ExecuteWorkflow(FeatureWorkflow, featureInput())
+			checkCompleted(t, te)
 
-	equal(t, "status shown", shown.Status, contracts.FeatureNeedsAttention)
-	equal(t, "reason shown", shown.Reason, "budget_cap:month")
-	equal(t, "phase left shown", shown.PhaseLeft, contracts.FeatureExecuting)
-	equalSlices(t, "commands shown", names(shown.Commands), names(commandTable[contracts.FeatureNeedsAttention]))
+			equal(t, "status shown", shown.Status, contracts.FeatureNeedsAttention)
+			equal(t, "reason shown", shown.Reason, tc.want)
+			equal(t, "phase left shown", shown.PhaseLeft, contracts.FeatureExecuting)
+			equalSlices(t, "commands shown", names(shown.Commands), names(commandTable[contracts.FeatureNeedsAttention]))
+		})
+	}
 }
 
 // TestEveryCommandAudited sends accepted and rejected commands, a

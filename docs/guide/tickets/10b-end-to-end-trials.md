@@ -96,7 +96,7 @@ Trial 10 ran out of time on both attempts. Every tool call took under two second
 - **Trial 10 is unresolved.** After one `/retry` (the owner's choice) it was left in `needs_attention`. Its workflow is still open, holding no sandbox. `/cancel` ends it, and a new label starts a new run.
 - **The implementer's 20-minute wall clock** was not raised: it is a starting value to revise with Milestone 2's latency data (decision 0016).
 - **CRLF files** cost the agent turns, and nothing tells it a file's line endings (decision 0016).
-- **Two of the three size caps are untold.** The Constraints section states the changed-line cap, but `diff_size` also fails on changed files and diff bytes. Stating them needs new fields on `contracts.Constraints` (decision 0016).
+- **Two of the three size caps were untold** when this ticket merged: the Constraints section stated the changed-line cap, but `diff_size` also fails on changed files and diff bytes (decision 0016). [Ticket M2-1a](m2-1a-effort-thinking-and-refusals.md) states all three.
 - **Cancellation waits for the next heartbeat**, so an attempt stops up to about 40 seconds after `/cancel` or a halt.
 - **Alert-log times** from Postgres carry the local offset, others UTC. This is cosmetic.
 - **Trial PRs are unmerged.** They are drafts flipped to ready on ETS. Some touch the same files, so the owner resolves conflicts when merging them. Branch cleanup is FR-S20, deferred to Milestone 4.

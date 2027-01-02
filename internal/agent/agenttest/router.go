@@ -60,8 +60,16 @@ func Router(t *testing.T, turns ...faketest.Turn) (*llm.Scoped, *faketest.Provid
 // ledger.
 func RouterWith(t *testing.T, opts Options, turns ...faketest.Turn) (*llm.Scoped, *faketest.Provider, *faketest.Costs) {
 	t.Helper()
-	opts = opts.withDefaults()
 	provider := faketest.New(turns...)
+	s, costs := RouterOver(t, opts, provider)
+	return s, provider, costs
+}
+
+// RouterOver is RouterWith over a provider of the caller's, for tests that
+// run a real adapter against a test server.
+func RouterOver(t *testing.T, opts Options, provider llm.Provider) (*llm.Scoped, *faketest.Costs) {
+	t.Helper()
+	opts = opts.withDefaults()
 	costs := &faketest.Costs{Known: []faketest.Attribution{{RepoID: RepoID, FeatureRequestID: FeatureRequestID, AttemptID: AttemptID}}}
 	cfg := llm.Config{
 		Budgets: opts.Budgets,
@@ -82,5 +90,5 @@ func RouterWith(t *testing.T, opts Options, turns ...faketest.Turn) (*llm.Scoped
 	if err != nil {
 		t.Fatalf("Scope: %v", err)
 	}
-	return s, provider, costs
+	return s, costs
 }

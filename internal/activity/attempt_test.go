@@ -1,6 +1,7 @@
 package activity
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"go.temporal.io/sdk/testsuite"
 
 	"github.com/austmsk/conclave/internal/contracts"
+	"github.com/austmsk/conclave/internal/llm/faketest"
 	"github.com/austmsk/conclave/internal/store"
 )
 
@@ -56,6 +58,45 @@ func TestRunAttemptTwice(t *testing.T) {
 	if row.SandboxID == "" || !row.Released {
 		t.Errorf("attempt row = %+v, want its sandbox recorded and released", row)
 	}
+}
+
+// TestRunAttemptRefused: a model that declines leaves the attempt
+// failed/refused with its category and its spend, reported the same way by
+// the run, a second run, and a later PrepareAttempt. The thinking replayed
+// from the turn before reaches no record.
+func TestRunAttemptRefused(t *testing.T) {
+	const canary = "canary_attempt_thinking_3c7e"
+	read := ReadFileTurn("NOTES.md")
+	read.Response.ProviderContent = json.RawMessage(`{"provider":"anthropic","content":[{"type":"thinking","thinking":"` + canary + `"}]}`)
+	f := newFixture(t, read, faketest.Turn{Response: faketest.Response{
+		StopReason: contracts.StopRefusal, RefusalCategory: "cyber", InputTokens: 1000, OutputTokens: 100,
+	}})
+	f.sandboxes.files["NOTES.md"] = "notes"
+	task, ref, ap := f.attempt()
+	in := f.runInput(task, ref, ap)
+	out, err := f.runAttempt(in)
+	f.must(err)
+	if out.State != contracts.AttemptFailed || out.Reason != contracts.ReasonRefused || out.RefusalCategory != "cyber" {
+		t.Fatalf("outcome = %+v, want failed/refused cyber", out)
+	}
+	equalInt(t, "attempt row", f.count(`SELECT count(*) FROM attempts WHERE id = $1 AND state = 'failed' AND reason = 'refused'
+		AND refusal_category = 'cyber' AND input_tokens = 1010 AND output_tokens = 105 AND cost_usd > 0`, ref.AttemptID), 1)
+	equalInt(t, "cost events", f.count(`SELECT count(*) FROM cost_events WHERE attempt_id = $1`, ref.AttemptID), 2)
+	again, err := f.runAttempt(in)
+	f.must(err)
+	if again != out {
+		t.Errorf("second run = %+v, want the recorded %+v", again, out)
+	}
+	prepared, err := f.a.PrepareAttempt(f.ctx, PrepareAttemptInput{TaskID: task.TaskID, Ordinal: 1, Role: contracts.RoleImplementer})
+	f.must(err)
+	if prepared.Reason != contracts.ReasonRefused || prepared.RefusalCategory != "cyber" {
+		t.Errorf("prepared = %+v, want the recorded refusal", prepared)
+	}
+	equalInt(t, "records holding the canary", f.count(`SELECT
+		(SELECT count(*) FROM attempts a WHERE strpos(to_jsonb(a)::text, $1) > 0) +
+		(SELECT count(*) FROM tool_calls c WHERE strpos(to_jsonb(c)::text, $1) > 0) +
+		(SELECT count(*) FROM cost_events e WHERE strpos(to_jsonb(e)::text, $1) > 0) +
+		(SELECT count(*) FROM state_transitions s WHERE strpos(to_jsonb(s)::text, $1) > 0)`, canary), 0)
 }
 
 // TestRunAttemptSandboxIDNotRecorded has the write-ahead record of the

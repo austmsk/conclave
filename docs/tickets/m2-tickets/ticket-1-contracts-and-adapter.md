@@ -1,6 +1,6 @@
 # Ticket 1 — Contracts and the Anthropic adapter
 
-**Status:** ready to build, 2026-12-30. The owner settled its four open decisions the same day (last section). The exact `internal/contracts` diff is still reviewed by hand in the 1a session.
+**Status:** ready to build, 2026-12-30. The owner settled its four open decisions the same day (last section), and approved the exact `internal/contracts` diff on 2027-01-02, with decision 5.
 
 **Requirements:** FR-I2 (provider differences stay in the adapter), FR-SEC7 and FR-SEC13 (nothing sensitive in errors or records), FR-SEC9 (budgets still hold), FR-SEC10 (the refusal is recorded), NFR-P6 (cost per call), NFR-R1 (runs in flight still replay), NFR-M9 · **Review list:** RL-6, RL-16 · **Decision to amend:** 0008 · **Design:** [`m2-design.md`](m2-design.md) sections 10.4 and 12
 
@@ -82,7 +82,7 @@ type Constraints struct {
 ### Migration `00012`
 
 - `attempts`: `effort text`, `task_budget bigint`, `refusal_category text`, all nullable. A CHECK allows `refusal_category` only when `reason = 'refused'`.
-- `cost_events`: `cache_write_tokens` and `cache_read_tokens`, `bigint NOT NULL DEFAULT 0`, not negative. Rows from before the migration read 0, which is true: caching was never requested.
+- `cost_events` and `attempts`: `cache_write_tokens` and `cache_read_tokens`, `bigint NOT NULL DEFAULT 0`, not negative (decision 5). Rows from before the migration read 0, which is true: caching was never requested.
 
 ### Effort
 
@@ -104,7 +104,7 @@ type Constraints struct {
 - `stop_reason: "refusal"` becomes `StopRefusal`, a normal response and not an error. **The reply's content is discarded**, because a refusal can follow a complete tool call that must not run.
 - The category comes from `stop_details.category`. A null one is `unspecified`, and one that does not match `^[a-z0-9_]{1,64}$` is `other`. An unknown but well-formed category is kept. `explanation` is dropped: it is provider text that could quote the request.
 - The agent loop checks for a refusal before anything else in the reply, and ends the session with `ReasonRefused` and no error. `RunAttempt` records `failed/refused` with the category.
-- `TaskResult` and `AttemptOutcome` carry the category. The feature request's reason becomes `attempt_failed:refused:<category>`, and the status comment says the model declined. Today it would say the attempt "did not pass the gates".
+- `TaskResult`, `AttemptOutcome` and `AttemptRef` carry the category. `AttemptRef` needs it because an attempt that had already finished when `PrepareAttempt` ran takes its outcome from there. The feature request's reason becomes `attempt_failed:refused:<category>`, and the status comment says the model declined. Today it would say the attempt "did not pass the gates".
 - `/continue` still works on a refused task. Only the automatic retry is ruled out.
 - A refusal of the `pr_writer` fails that activity permanently, with the category in the error. It does not use the repair call.
 - **Every refusal is charged from its reported usage.** The API does not bill some of them (for example `cyber` before any output), and no field says which. Charging all of them can overstate cost and never understates it.
@@ -142,6 +142,8 @@ New names are proposals. Existing tests are marked.
 | The status comment says the model declined | workflow `TestStatusCommentNamesReason` (existing, new case) |
 | A refused `pr_writer` makes one call | activity `TestWritePullRequestRefused` |
 | All three caps are stated; a plan without the new fields states only the line cap | agent `TestTaskMessageStatesConstraints` (existing, new cases) |
+| The database refuses a refusal category on an attempt that was not refused | store `TestRefusalCategoryNeedsRefusedReason` |
+| A refusal found already recorded by `PrepareAttempt` keeps its category | workflow `TestPreparedRefusalKeepsCategory` |
 | Runs in flight still replay | workflow `TestReplayMidAttempt`, `TestReplayDetectsRerun` (existing, fixtures unchanged) |
 
 ---
@@ -152,7 +154,7 @@ New names are proposals. Existing tests are marked.
 
 - When a request has tools, the adapter sends `system` as a text block with `cache_control: {"type": "ephemeral"}`, which caches the tools and system prompt together, plus the same field at the top level, which follows the growing conversation. Both use the 5-minute default.
 - **A request without tools is not cached.** The `pr_writer` normally makes one call, so it would pay the 1.25× write price for an entry nobody reads.
-- `usageOf` fills the cache token fields and `store.Settle` writes them. `cost_usd` is already right, because `costUSD` prices each kind separately.
+- `usageOf` fills the cache token fields and `store.Settle` writes them. The agent loop totals them for the session, and `FinishAttempt` writes the totals to the attempt row. `cost_usd` is already right, because `costUSD` prices each kind separately.
 - Token caps do not change: a cached token still counts in full against the attempt and feature request budgets. Caching saves dollars, not budget.
 
 ### Task budget
@@ -170,6 +172,7 @@ New names are proposals. Existing tests are marked.
 |---|---|
 | With tools: a marker on `system` and one at the top level. Without tools: neither | anthropic `TestRequestWireFormat` (existing, new golden files) |
 | Cache tokens reach `cost_events`, and `input_tokens` still includes them | llm `TestCostRecording` (existing); store `TestSettleRecordsCacheTokens` |
+| A session's cache tokens are totalled and reach the attempt row | agent `TestSessionTotalsCacheTokens`; store `TestFinishAttemptRecordsCacheTokens` |
 | A repeated settle still counts once | store `TestSettleIsIdempotent` (existing) |
 | Cached tokens count in full against the attempt budget | llm `TestCachedTokensCountAgainstBudget` |
 | The budget and its header are sent together or not at all, and never with `remaining` | anthropic `TestTaskBudgetWireFormat` |
@@ -209,3 +212,4 @@ Before running it, confirm that both cache prices are set in the local `router.y
 2. **`TaskBudget` goes in `Provenance`.** Section 10.4 says attempts carry the value in their provenance and also that no contract change is needed. Both cannot hold.
 3. **Cache tokens are recorded on `CostEvent` and `Usage`.** Without them, ticket 2 cannot tell whether caching works or whether the 5-minute lifetime is enough.
 4. **Streaming is its own ticket, before anything runs above `high` effort.** Ticket 2 compares `medium` and `high`. Decision 0008 said streaming comes before effort is raised at all, because a non-streamed call is limited to ten minutes. The Milestone 1 trials ran Fable 5.2 at its default of `high`, with turns of one to three minutes, so `high` is known to fit. The 0008 amendment records the narrower rule.
+5. **Cache tokens are also recorded on `attempts`** (2027-01-02). `Attempt` embeds `Usage`, so with columns on `cost_events` alone every attempt read from the database would show zero cache tokens.

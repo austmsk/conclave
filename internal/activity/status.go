@@ -90,12 +90,23 @@ func describeReason(reason string) string {
 	case ReasonBudgetCap:
 		return "a platform cap was hit: the " + capName(llm.BudgetKind(detail)) + "."
 	case ReasonAttemptFailed:
+		if why, category, _ := strings.Cut(detail, ":"); why == string(contracts.ReasonRefused) {
+			return describeRefusal(category)
+		}
 		return "the attempt finished, but it did not pass the gates."
 	case ReasonError:
 		return "something went wrong: " + codeSpan(detail)
 	default:
 		return codeSpan(reason)
 	}
+}
+
+// describeRefusal says that the model declined the task, and over what.
+func describeRefusal(category string) string {
+	if category == "" {
+		return "the model declined the task."
+	}
+	return "the model declined the task (refusal category " + codeSpan(category) + ")."
 }
 
 // capName names a cap and the configuration key that sets it.

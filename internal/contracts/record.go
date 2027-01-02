@@ -70,6 +70,11 @@ type CostEvent struct {
 	OutputTokens     int       `json:"output_tokens"`
 	CostUSD          float64   `json:"cost_usd"`
 	OccurredAt       time.Time `json:"occurred_at"`
+
+	// CacheWriteTokens and CacheReadTokens are parts of InputTokens, as in
+	// Usage.
+	CacheWriteTokens int `json:"cache_write_tokens"`
+	CacheReadTokens  int `json:"cache_read_tokens"`
 }
 
 // StateTransition is one audit row: who moved which record from what to what,

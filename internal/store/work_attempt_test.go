@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -151,6 +152,12 @@ func TestFinishAttempt(t *testing.T) {
 		{"cost past the column", finish(func(p *store.FinishParams) { p.Usage.CostUSD = 1e7 }), errAny},
 		{"malformed attempt ID", finish(func(p *store.FinishParams) { p.AttemptID = "attempt-1" }), store.ErrInvalidID},
 		{"unknown attempt", finish(func(p *store.FinishParams) { p.AttemptID = unknownID }), store.ErrNotFound},
+		{"refusal category on another reason", finish(func(p *store.FinishParams) { p.RefusalCategory = "cyber" }), errAny},
+		{"unstorable refusal category", finish(func(p *store.FinishParams) {
+			p.Reason, p.RefusalCategory = contracts.ReasonRefused, "a\x00b"
+		}), errAny},
+		{"effort without a model", finish(func(p *store.FinishParams) { p.Model, p.Effort = "", "high" }), errAny},
+		{"unstorable effort", finish(func(p *store.FinishParams) { p.Effort = "a\x00b" }), errAny},
 		{"finishes", finish(func(*store.FinishParams) {}), nil},
 		{"identical retry", finish(func(*store.FinishParams) {}), store.ErrAlreadyApplied},
 		{"retry with other usage", finish(func(p *store.FinishParams) {
@@ -179,6 +186,70 @@ func TestFinishAttempt(t *testing.T) {
 	}
 	if got.State != contracts.AttemptFailed || got.Reason != contracts.ReasonGateFailed || got.FinishedAt.IsZero() {
 		t.Errorf("stored state %q, reason %q, finished %s", got.State, got.Reason, got.FinishedAt)
+	}
+}
+
+// TestFinishAttemptRecordsRefusal: a refused attempt keeps its category,
+// and one with none stores NULL.
+func TestFinishAttemptRecordsRefusal(t *testing.T) {
+	for i, category := range []string{"cyber", ""} {
+		t.Run("category="+category, func(t *testing.T) {
+			ctx, tx := testTx(t)
+			c := createChain(t, ctx, tx, fmt.Sprintf("austmsk/refused-%d", i), 1)
+			p := finishParams(c.attempt.ID)
+			p.Reason, p.RefusalCategory = contracts.ReasonRefused, category
+			if err := store.FinishAttempt(ctx, tx, p); err != nil {
+				t.Fatal(err)
+			}
+			if got := readAttempt(t, ctx, tx, c.attempt); got.RefusalCategory != category || got.Reason != contracts.ReasonRefused {
+				t.Errorf("stored %s/%q, want refused/%q", got.Reason, got.RefusalCategory, category)
+			}
+			wantNull := 0
+			if category == "" {
+				wantNull = 1
+			}
+			if n := countRows(t, ctx, tx, `SELECT count(*) FROM attempts WHERE id = $1 AND refusal_category IS NULL`, c.attempt.ID); n != wantNull {
+				t.Errorf("%d rows with a NULL category, want %d", n, wantNull)
+			}
+		})
+	}
+}
+
+// TestFinishAttemptCorrectsEffort: the row holds the effort of the model
+// that answered, none included, and keeps what was recorded when no model
+// did.
+func TestFinishAttemptCorrectsEffort(t *testing.T) {
+	cases := []struct {
+		name, recorded, ran, model, want string
+	}{
+		{"changed", "high", "medium", "claude-fable-5-2", "medium"},
+		{"none sent", "high", "", "claude-fable-5-2", ""},
+		{"none recorded", "", "high", "claude-fable-5-2", "high"},
+		{"no model answered", "high", "", "", "high"},
+	}
+	for i, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, tx := testTx(t)
+			c := createChain(t, ctx, tx, fmt.Sprintf("austmsk/effort-%d", i), 1)
+			created := store.AttemptParams{TaskID: c.task.ID, Ordinal: 2, Provenance: testProvenance()}
+			created.Provenance.Effort = tc.recorded
+			a, _, err := store.CreateAttempt(ctx, tx, created)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := finishParams(a.ID)
+			p.Model, p.Effort = tc.model, tc.ran
+			if err := store.FinishAttempt(ctx, tx, p); err != nil {
+				t.Fatal(err)
+			}
+			var got *string
+			if err := tx.QueryRow(ctx, `SELECT effort FROM attempts WHERE id = $1`, a.ID).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if (got == nil) != (tc.want == "") || got != nil && *got != tc.want {
+				t.Errorf("stored effort %v, want %q (empty means NULL)", got, tc.want)
+			}
+		})
 	}
 }
 

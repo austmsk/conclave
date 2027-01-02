@@ -74,23 +74,33 @@ func conversation() llm.ProviderRequest {
 }
 
 func TestRequestWireFormat(t *testing.T) {
-	want, err := os.ReadFile("testdata/request.golden.json")
-	if err != nil {
-		t.Fatal(err)
+	cases := []struct{ name, effort, golden string }{
+		{"no effort", "", "testdata/request.golden.json"},
+		{"effort", "high", "testdata/request_effort.golden.json"},
 	}
-	var gotBody []byte
-	var gotHeader http.Header
-	srv := server(t, http.StatusOK, `{"id":"msg_1","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{}}`,
-		func(h http.Header, b []byte) { gotHeader, gotBody = h, b })
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			want, err := os.ReadFile(tc.golden)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var gotBody []byte
+			var gotHeader http.Header
+			srv := server(t, http.StatusOK, `{"id":"msg_1","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{}}`,
+				func(h http.Header, b []byte) { gotHeader, gotBody = h, b })
+			req := conversation()
+			req.Effort = tc.effort
 
-	if _, err := client(t, srv.URL).Complete(context.Background(), conversation()); err != nil {
-		t.Fatal(err)
-	}
-	if !jsonEqual(t, gotBody, want) {
-		t.Fatalf("request body\n%s\nwant\n%s", gotBody, want)
-	}
-	if gotHeader.Get("x-api-key") != canaryKey || gotHeader.Get("anthropic-version") == "" {
-		t.Fatalf("headers %v", gotHeader)
+			if _, err := client(t, srv.URL).Complete(context.Background(), req); err != nil {
+				t.Fatal(err)
+			}
+			if !jsonEqual(t, gotBody, want) {
+				t.Fatalf("request body\n%s\nwant\n%s", gotBody, want)
+			}
+			if gotHeader.Get("x-api-key") != canaryKey || gotHeader.Get("anthropic-version") == "" || gotHeader.Get("anthropic-beta") != "" {
+				t.Fatalf("headers %v", gotHeader)
+			}
+		})
 	}
 }
 
@@ -149,7 +159,7 @@ func TestStopReasons(t *testing.T) {
 		{"end_turn", contracts.StopEndTurn, true},
 		{"stop_sequence", contracts.StopEndTurn, true},
 		{"max_tokens", contracts.StopMaxTokens, true},
-		{"refusal", "", false},
+		{"refusal", contracts.StopRefusal, true},
 		{"pause_turn", "", false},
 		{"", "", false},
 	}
@@ -192,7 +202,7 @@ func TestRejectedReplyReportsUsage(t *testing.T) {
 		name, body, wantID string
 		want               error
 	}{
-		{"refusal", `{"id":"msg_r","content":[{"type":"text","text":"no"}],"stop_reason":"refusal",` + usage + `}`, "msg_r", llm.ErrUnsupportedReply},
+		{"content is not blocks", `{"id":"msg_c","content":"canary_reply_content_9e2","stop_reason":"end_turn",` + usage + `}`, "msg_c", llm.ErrMalformedReply},
 		{"unknown block", `{"id":"msg_u","content":[{"type":"image"}],"stop_reason":"end_turn",` + usage + `}`, "msg_u", llm.ErrUnsupportedReply},
 		{"tool_use with no calls", `{"id":"msg_t","content":[],"stop_reason":"tool_use",` + usage + `}`, "msg_t", llm.ErrMalformedReply},
 		{"no id", `{"content":[{"type":"text","text":"x"}],"stop_reason":"end_turn",` + usage + `}`, "", llm.ErrMalformedReply},
@@ -203,11 +213,14 @@ func TestRejectedReplyReportsUsage(t *testing.T) {
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("got %v, want %v", err, tc.want)
 			}
+			if strings.Contains(err.Error(), "canary") {
+				t.Fatalf("error quotes the content: %v", err)
+			}
 			if resp.ID != tc.wantID || resp.InputTokens != 120 || resp.OutputTokens != 30 ||
 				resp.CacheWriteTokens != 5 || resp.CacheReadTokens != 7 {
 				t.Fatalf("billed %+v", resp)
 			}
-			if resp.Text != "" || resp.ToolCalls != nil || resp.StopReason != "" {
+			if resp.Text != "" || resp.ToolCalls != nil || resp.StopReason != "" || resp.ProviderContent != nil {
 				t.Fatalf("a rejected reply carried content: %+v", resp)
 			}
 		})

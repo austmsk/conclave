@@ -28,6 +28,7 @@ import (
 //	  planner:
 //	    model: claude-opus-5
 //	    fallbacks: [gpt-5.6-sol]
+//	    effort: high # low, medium, high, xhigh or max; absent sends none
 //	embedding:
 //	  model: qwen3-embedding
 //	rate_limit:
@@ -104,10 +105,13 @@ type ModelConfig struct {
 }
 
 // RoleRoute is a role's primary model and its ordered fallbacks. Every model
-// in the chain passes the tier check when it is reached.
+// in the chain passes the tier check when it is reached. Effort is the
+// reasoning effort asked of every model in the chain; empty asks for none,
+// and the provider's default applies.
 type RoleRoute struct {
 	Model     string   `yaml:"model"`
 	Fallbacks []string `yaml:"fallbacks"`
+	Effort    string   `yaml:"effort"`
 }
 
 // EmbeddingRoute names the embedding model. There are no fallbacks: vectors
@@ -119,6 +123,9 @@ type EmbeddingRoute struct {
 
 // ErrInvalidConfig wraps every configuration validation failure.
 var ErrInvalidConfig = errors.New("invalid router configuration")
+
+// knownEfforts are the reasoning efforts a route may ask for.
+var knownEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 
 // knownRoles is every role the router may be configured for.
 var knownRoles = []contracts.Role{
@@ -221,6 +228,9 @@ func validateModel(id string, m ModelConfig) error {
 func (c Config) validateRoute(role contracts.Role, r RoleRoute) error {
 	if !slices.Contains(knownRoles, role) {
 		return errors.New("unknown role")
+	}
+	if r.Effort != "" && !slices.Contains(knownEfforts, r.Effort) {
+		return fmt.Errorf("unknown effort %q: use one of %s, or leave it out", r.Effort, strings.Join(knownEfforts, ", "))
 	}
 	chain := r.chain()
 	for i, id := range chain {

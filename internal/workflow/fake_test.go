@@ -119,6 +119,7 @@ type fakeAttempt struct {
 	reason   contracts.FailureReason
 	sandbox  string
 	released bool
+	category string
 }
 
 func newWorld() *world {
@@ -156,7 +157,7 @@ func (w *world) finish(ordinal int, state contracts.AttemptState, reason contrac
 	if a.state == contracts.AttemptRunning {
 		a.state, a.reason = state, reason
 	}
-	out := activity.AttemptOutcome{AttemptID: attemptID(ordinal), State: a.state, Reason: a.reason}
+	out := activity.AttemptOutcome{AttemptID: attemptID(ordinal), State: a.state, Reason: a.reason, RefusalCategory: a.category}
 	if a.state == contracts.AttemptPassed {
 		out.ArtifactHash = artifact
 	}
@@ -326,7 +327,8 @@ func (w *world) PrepareAttempt(_ context.Context, in activity.PrepareAttemptInpu
 		w.attempts = append(w.attempts, fakeAttempt{state: contracts.AttemptRunning})
 	}
 	a := w.attempts[in.Ordinal-1]
-	return activity.AttemptRef{AttemptID: attemptID(in.Ordinal), Ordinal: in.Ordinal, State: a.state, Reason: a.reason, Timeout: time.Hour}, nil
+	return activity.AttemptRef{AttemptID: attemptID(in.Ordinal), Ordinal: in.Ordinal, State: a.state, Reason: a.reason,
+		RefusalCategory: a.category, Timeout: time.Hour}, nil
 }
 
 func (w *world) RunAttempt(ctx context.Context, in activity.RunAttemptInput) (activity.AttemptOutcome, error) {
@@ -755,6 +757,18 @@ func queryStatus(t *testing.T, env *testsuite.TestWorkflowEnvironment) Status {
 func returns(state contracts.AttemptState, reason contracts.FailureReason) func(context.Context, *world, int) (activity.AttemptOutcome, error) {
 	return func(_ context.Context, w *world, n int) (activity.AttemptOutcome, error) {
 		return w.finish(n, state, reason), nil
+	}
+}
+
+// refuses is a RunAttempt behaviour that records the attempt
+// failed/refused with category, as the real attempt does when the model
+// declines.
+func refuses(category string) func(context.Context, *world, int) (activity.AttemptOutcome, error) {
+	return func(_ context.Context, w *world, n int) (activity.AttemptOutcome, error) {
+		w.mu.Lock()
+		w.attempts[n-1].category = category
+		w.mu.Unlock()
+		return w.finish(n, contracts.AttemptFailed, contracts.ReasonRefused), nil
 	}
 }
 

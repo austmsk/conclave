@@ -302,6 +302,15 @@ func (f *featureRun) childID() string {
 	return id
 }
 
+// failedReason is the feature request's reason for a failed task. Only a
+// refusal says more than that the attempt failed.
+func failedReason(res TaskResult) string {
+	if res.Reason == contracts.ReasonRefused {
+		return activity.RefusedReason(res.RefusalCategory)
+	}
+	return activity.ReasonAttemptFailed
+}
+
 // routeTask moves the feature request on from a finished task: a passed
 // task is delivered, and anything else stops in needs_attention with its
 // reason.
@@ -311,7 +320,7 @@ func (f *featureRun) routeTask(ctx workflow.Context, res TaskResult) error {
 		f.lastTask = &res
 		return f.deliver(ctx, res)
 	case TaskFailed:
-		f.needsAttention(ctx, activity.ReasonAttemptFailed)
+		f.needsAttention(ctx, failedReason(res))
 	case TaskBudgetCap:
 		f.needsAttention(ctx, activity.FeatureReason(activity.ReasonBudgetCap, string(res.BudgetKind)))
 	default:

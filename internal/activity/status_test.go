@@ -83,6 +83,31 @@ func TestStatusCommentNamesCap(t *testing.T) {
 	}
 }
 
+// TestStatusCommentSaysModelDeclined: a refused task reads as the model
+// declining, with its category, and not as a gate failure.
+func TestStatusCommentSaysModelDeclined(t *testing.T) {
+	const gates = "did not pass the gates"
+	cases := []struct{ name, reason, want string }{
+		{"with a category", RefusedReason("cyber"), "the model declined the task (refusal category `cyber`)."},
+		{"without one", RefusedReason(""), "the model declined the task."},
+		{"any other failure", ReasonAttemptFailed, gates},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body := statusComment(7, RunView{
+				FeatureRequestID: "11111111-1111-4111-8111-111111111111", Status: contracts.FeatureNeedsAttention,
+				Reason: tc.reason, PhaseLeft: contracts.FeatureExecuting,
+			})
+			if !strings.Contains(body, tc.want) {
+				t.Errorf("status comment does not say %q:\n%s", tc.want, body)
+			}
+			if tc.want != gates && strings.Contains(body, gates) {
+				t.Errorf("a refusal reads as a gate failure:\n%s", body)
+			}
+		})
+	}
+}
+
 // TestOwnerTextNamesContinue checks that everything the platform says
 // about CommandRetry names it /continue, as the owner types it, and never
 // /retry, the wire name: the status comment's phase line, cap refusal and

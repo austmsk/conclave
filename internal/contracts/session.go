@@ -42,6 +42,10 @@ type SessionOutput struct {
 
 	// Reason is set when the session ended for a reason other than finish.
 	Reason FailureReason
+
+	// RefusalCategory is the Response's, set only when Reason is
+	// ReasonRefused.
+	RefusalCategory string
 }
 
 // AgentRunner executes one agent session: send context and tools to the model,

@@ -228,7 +228,9 @@ func (d Deps) LongestSandboxHold() time.Duration {
 
 // provenance is what the router is configured to use for role: the
 // prompt version from its spec, and its primary model and that model's
-// provider. FinishAttempt later records the model that actually answered.
+// provider, and the route's effort. FinishAttempt later records the model,
+// provider and effort that actually answered, which the worker that runs
+// the attempt may have configured differently.
 func (d Deps) provenance(role contracts.Role) (contracts.Provenance, error) {
 	spec, err := d.roleSpec(role)
 	if err != nil {
@@ -242,5 +244,7 @@ func (d Deps) provenance(role contracts.Role) (contracts.Provenance, error) {
 	if !ok {
 		return contracts.Provenance{}, fmt.Errorf("%w: router route for %s names unknown model %s", errNonRetryable, role, route.Model)
 	}
-	return contracts.Provenance{Role: role, PromptVersion: spec.PromptVersion, Model: route.Model, Provider: model.Provider}, nil
+	return contracts.Provenance{
+		Role: role, PromptVersion: spec.PromptVersion, Model: route.Model, Provider: model.Provider, Effort: route.Effort,
+	}, nil
 }

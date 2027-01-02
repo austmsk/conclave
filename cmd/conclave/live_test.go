@@ -130,10 +130,15 @@ func TestHaltAgainstLiveTemporal(t *testing.T) {
 	// A label while halted starts a run no worker would see until resume.
 	time.Sleep(time.Second)
 	start("feature/1/4")
+	// resume cancels the runs Temporal lists, and on a busy server a new run
+	// takes a moment to be listed. Wait for it and its child, or resume can
+	// miss the run and leave it open.
+	waitOpen(ctx, t, k.runs, 2)
 	if err := k.resume(ctx, "drill over", false); err != nil {
 		t.Fatal(err)
 	}
 	waitOpen(ctx, t, k.runs, 0)
+	checkCancelled(ctx, t, c, "feature/1/4")
 	if schedulePaused(ctx, t, c) {
 		t.Error("the reaper's schedule is still paused after resume")
 	}

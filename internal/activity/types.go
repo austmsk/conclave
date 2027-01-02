@@ -18,7 +18,8 @@ import (
 // Feature request reasons, the kind before any ":detail". A feature
 // request in needs_attention carries one of these as its reason, with a
 // detail after a colon where there is one: budget_cap:<cap kind>,
-// error:<what went wrong>, or attempt_failed alone.
+// error:<what went wrong>, attempt_failed:refused:<category> when the
+// model declined the task, or attempt_failed alone.
 const (
 	ReasonBudgetCap     = "budget_cap"
 	ReasonAttemptFailed = "attempt_failed"
@@ -51,6 +52,13 @@ func FeatureReason(kind, detail string) string {
 		return kind
 	}
 	return kind + ":" + detail
+}
+
+// RefusedReason is a feature request's reason when the model declined the
+// task: attempt_failed:refused:<category>, or attempt_failed:refused when no
+// category was recorded.
+func RefusedReason(category string) string {
+	return FeatureReason(ReasonAttemptFailed, FeatureReason(string(contracts.ReasonRefused), category))
 }
 
 // DetailDeliveryStub is the detail the ticket 8 deliver stub stops with.
@@ -151,6 +159,9 @@ type AttemptRef struct {
 	Reason       contracts.FailureReason
 	ArtifactHash string
 	Timeout      time.Duration
+
+	// RefusalCategory is set only when Reason is refused.
+	RefusalCategory string
 }
 
 // RunAttemptInput is one attempt. It names the repository by full name
@@ -169,6 +180,9 @@ type AttemptOutcome struct {
 	State        contracts.AttemptState
 	Reason       contracts.FailureReason
 	ArtifactHash string
+
+	// RefusalCategory is set only when Reason is refused.
+	RefusalCategory string
 }
 
 // SettleInput ends an attempt the attempt activity could not finish.

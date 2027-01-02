@@ -360,4 +360,27 @@ func TestCreateAttempt(t *testing.T) {
 	if n := auditCount(t, ctx, tx, id); n != 0 {
 		t.Errorf("%d audit rows after creation, want 0", n)
 	}
+	checkAttemptEffort(t, ctx, tx, c.task.ID)
+}
+
+// checkAttemptEffort: an attempt created without an effort stores NULL,
+// and one with it reads back the same.
+func checkAttemptEffort(t *testing.T, ctx context.Context, tx pgx.Tx, taskID string) {
+	t.Helper()
+	if n := countRows(t, ctx, tx, `SELECT count(*) FROM attempts WHERE task_id = $1 AND ordinal = 2 AND effort IS NULL`, taskID); n != 1 {
+		t.Error("an absent effort was not stored as NULL")
+	}
+	p := store.AttemptParams{TaskID: taskID, Ordinal: 3, Provenance: testProvenance()}
+	p.Provenance.Effort = "high"
+	created, _, err := store.CreateAttempt(ctx, tx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, _, err := store.CreateAttempt(ctx, tx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Provenance != p.Provenance || stored.Provenance != p.Provenance {
+		t.Errorf("provenance %+v then %+v, want %+v", created.Provenance, stored.Provenance, p.Provenance)
+	}
 }

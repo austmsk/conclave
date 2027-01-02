@@ -57,6 +57,11 @@ type Response struct {
 
 	CacheWriteTokens int `json:"cache_write_tokens,omitempty"`
 	CacheReadTokens  int `json:"cache_read_tokens,omitempty"`
+
+	// RefusalCategory goes with StopReason "refusal", and ProviderContent
+	// is the reply as an adapter would keep it for replay.
+	RefusalCategory string          `json:"refusal_category,omitempty"`
+	ProviderContent json.RawMessage `json:"provider_content,omitempty"`
 }
 
 // replyIDs numbers generated reply IDs across every fake in the process, so
@@ -142,6 +147,8 @@ func reply(r Response) llm.ProviderResponse {
 		Text:             r.Text,
 		ToolCalls:        r.ToolCalls,
 		StopReason:       r.StopReason,
+		RefusalCategory:  r.RefusalCategory,
+		ProviderContent:  r.ProviderContent,
 		InputTokens:      r.InputTokens,
 		CacheWriteTokens: r.CacheWriteTokens,
 		CacheReadTokens:  r.CacheReadTokens,

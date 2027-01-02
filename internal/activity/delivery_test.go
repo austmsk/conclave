@@ -401,6 +401,24 @@ func TestWritePullRequestRepair(t *testing.T) {
 	})
 }
 
+// TestWritePullRequestRefused: a pr_writer that declines fails the activity
+// for good, naming the category, without the repair call.
+func TestWritePullRequestRefused(t *testing.T) {
+	f := newFixture(t, faketest.Turn{Response: faketest.Response{
+		StopReason: contracts.StopRefusal, RefusalCategory: "cyber", InputTokens: 100, OutputTokens: 1,
+	}}, prWriterTurn(prWriterReply))
+	in := f.deliverable()
+	_, err := f.deliveryEnv().ExecuteActivity(f.a.WritePullRequest, in)
+	requirePermanent(t, err)
+	if !strings.Contains(err.Error(), "refusal category cyber") {
+		t.Errorf("error %v does not name the category", err)
+	}
+	equalInt(t, "unused turns", f.model.Remaining(), 1)
+	if _, err := store.PullRequestForAttempt(f.ctx, appPool, in.AttemptID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a pull request was recorded: %v", err)
+	}
+}
+
 // TestWritePullRequestUsesConfiguredRole: the pr_writer runs under the
 // spec in Deps.Roles, as every role does. A worker without one refuses,
 // permanently and before any model call; a spec's MaxSteps bounds the

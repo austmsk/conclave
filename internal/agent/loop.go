@@ -80,7 +80,16 @@ func (s *session) turn(ctx context.Context) (bool, error) {
 		return s.modelError(ctx, err)
 	}
 	s.account(resp)
-	s.msgs = append(s.msgs, contracts.Message{Role: contracts.MessageAssistant, Text: resp.Text, ToolCalls: resp.ToolCalls})
+	// Before anything else in the reply: a refused turn is not part of the
+	// conversation, and nothing in it runs.
+	if resp.StopReason == contracts.StopRefusal {
+		return s.refused(resp.RefusalCategory)
+	}
+	s.msgs = append(s.msgs, contracts.Message{
+		Role: contracts.MessageAssistant, Text: resp.Text, ToolCalls: resp.ToolCalls,
+		// Carried to the next request for the adapter; never read here.
+		ProviderContent: resp.ProviderContent,
+	})
 	if s.tokens > s.in.Spec.Limits.MaxTokens {
 		// The reply itself went past the limit: none of its calls run.
 		return s.stop(ctx, resp.ToolCalls, contracts.ReasonTokenLimit)
@@ -89,6 +98,12 @@ func (s *session) turn(ctx context.Context) (bool, error) {
 		return s.nudge()
 	}
 	return s.execCalls(ctx, resp.ToolCalls)
+}
+
+// refused ends the session because the model declined the task.
+func (s *session) refused(category string) (bool, error) {
+	s.out.RefusalCategory = category
+	return s.end(contracts.ReasonRefused)
 }
 
 // request builds the next model call. The output limit is what is left

@@ -93,11 +93,14 @@ func (s *Scoped) Complete(ctx context.Context, req contracts.Request) (contracts
 			PromptVersion: req.PromptVersion,
 			Model:         res.modelID,
 			Provider:      model.Provider,
+			Effort:        route.Effort,
 		},
-		Usage:      usageOf(model, resp),
-		Text:       resp.Text,
-		ToolCalls:  resp.ToolCalls,
-		StopReason: resp.StopReason,
+		Usage:           usageOf(model, resp),
+		Text:            resp.Text,
+		ToolCalls:       resp.ToolCalls,
+		StopReason:      resp.StopReason,
+		RefusalCategory: resp.RefusalCategory,
+		ProviderContent: resp.ProviderContent,
 	}, nil
 }
 
@@ -168,7 +171,7 @@ func (s *Scoped) callChain(ctx context.Context, req contracts.Request, policy Re
 			return res, fmt.Errorf("model %q on provider %q for %s repository %q: %w",
 				modelID, model.Provider, policy.Tier, req.RepoID, ErrTierDenied)
 		}
-		resp, err := s.call(ctx, req, modelID, claim)
+		resp, err := s.call(ctx, req, modelID, route.Effort, claim)
 		if errors.Is(err, ErrUnavailable) {
 			lastErr = fmt.Errorf("model %q: %w", modelID, err)
 			continue
@@ -193,7 +196,7 @@ func (s *Scoped) callChain(ctx context.Context, req contracts.Request, policy Re
 // the cost event, and the caller all charge the same number. A recording
 // failure replaces the call's own error, so it is never mistaken for
 // unavailability and passed over for a fallback.
-func (s *Scoped) call(ctx context.Context, req contracts.Request, modelID string, claim reservation) (ProviderResponse, error) {
+func (s *Scoped) call(ctx context.Context, req contracts.Request, modelID, effort string, claim reservation) (ProviderResponse, error) {
 	model := s.r.cfg.Models[modelID]
 	want := min(claim.output, model.MaxOutputTokens)
 	limited := claim.input + want
@@ -211,6 +214,7 @@ func (s *Scoped) call(ctx context.Context, req contracts.Request, modelID string
 		Messages:  req.Messages,
 		Tools:     req.Tools,
 		MaxTokens: output,
+		Effort:    effort,
 	})
 	resp = billable(resp, err == nil, claim.input, output)
 	s.r.limit.settle(limited, resp.totalTokens())

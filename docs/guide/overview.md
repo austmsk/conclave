@@ -81,7 +81,7 @@ The image, limits, install commands and environment for each repository come fro
 
 The agent loop in `internal/agent` sends the task to a model and runs the tool calls the model asks for (read a file, write a file, apply a patch, run the tests) inside the sandbox. It repeats until the model calls `finish` or hits a limit.
 
-The first message gives the task and its acceptance criteria, the repository profile, and the plan's constraints: the changed-line cap the diff gate enforces, the protected and execution-surface paths, and the dependency policy. All of these come from the platform. The issue text follows under a label saying it is untrusted. See [ticket 10b](tickets/10b-end-to-end-trials.md), which added the constraints after a live trial failed a cap the agent had never been told.
+The first message gives the task and its acceptance criteria, the repository profile, and the plan's constraints: the changed-line, file and byte caps the diff gate enforces, the protected and execution-surface paths, and the dependency policy. All of these come from the platform. The issue text follows under a label saying it is untrusted. See [ticket 10b](tickets/10b-end-to-end-trials.md), which added the constraints after a live trial failed a cap the agent had never been told.
 
 - **Tools.** The role's tool list decides which tools are offered. A call to any other tool is refused before the sandbox sees it.
 - **Paths.** Every path is checked and refused, never cleaned up, and `.git` is always out of reach.
@@ -89,8 +89,10 @@ The first message gives the task and its acceptance criteria, the repository pro
 - **Audit.** Before a result goes back to the model, the worker stores the full output in the blob store and writes an audit row to `tool_calls`. The row records the tool, the full arguments, the exit code and the duration. If either write fails, the attempt ends.
 - **Limits.** Steps, tokens, wall clock and repeated identical failures are enforced by code.
 - **The report.** It is validated against its schema, with one chance to repair it.
+- **Thinking.** The model's own reasoning is sent back to it unchanged on the next turn, and is never logged or stored.
+- **Refusals.** If the model declines the task, nothing in that reply runs. The attempt fails with the refusal's category, and there is no automatic retry.
 
-See [ticket 5](tickets/05-agent-loop-and-tools.md).
+See [ticket 5](tickets/05-agent-loop-and-tools.md) and [ticket M2-1a](tickets/m2-1a-effort-thinking-and-refusals.md).
 
 Every model call goes through the router in `internal/llm`. Before any provider sees a prompt, the router checks the repository's **sensitivity tier**: which providers may see this repository's code at all. It also checks whether the role is allowed on the repository and whether the call fits the remaining **token budget**. Afterwards it records the cost under an idempotency key, so a retried call isn't billed twice. See [ticket 4](tickets/04-llm-router.md). Ticket 8a adds the per-feature-request and monthly caps.
 
