@@ -36,6 +36,13 @@ type Message struct {
 
 	ToolCalls   []ToolCall   `json:"tool_calls,omitempty"`
 	ToolResults []ToolResult `json:"tool_results,omitempty"`
+
+	// ProviderContent is an assistant turn exactly as its provider sent
+	// it, copied from the Response so the next request can replay it
+	// unchanged. Only the adapter that wrote it reads it; any other adapter
+	// uses Text and ToolCalls, which are always filled in as well. It can
+	// hold model reasoning, so it is never logged or persisted.
+	ProviderContent json.RawMessage `json:"-"`
 }
 
 // ToolSchema is a tool definition sent to a provider. Providers express tool
@@ -73,6 +80,12 @@ const (
 	StopEndTurn   StopReason = "end_turn"
 	StopToolUse   StopReason = "tool_use"
 	StopMaxTokens StopReason = "max_tokens"
+
+	// StopRefusal means the provider declined to answer. It is a normal
+	// reply, charged from its reported usage, and not an error. Its Text,
+	// ToolCalls and ProviderContent are empty: a refusal can follow a
+	// complete tool call, which must not run.
+	StopRefusal StopReason = "refusal"
 )
 
 // Response is a normalized model reply.
@@ -84,6 +97,17 @@ type Response struct {
 	ToolCalls []ToolCall
 
 	StopReason StopReason
+
+	// RefusalCategory says what the provider declined over. It is set when,
+	// and only when, StopReason is StopRefusal. It is a short code the
+	// adapter has checked, never the provider's explanation, which could
+	// quote the request.
+	RefusalCategory string
+
+	// ProviderContent is the reply exactly as the provider sent it, for
+	// Message.ProviderContent. The same rule applies: never logged or
+	// persisted.
+	ProviderContent json.RawMessage `json:"-"`
 }
 
 // Router selects a model for a role, enforces the repository's sensitivity

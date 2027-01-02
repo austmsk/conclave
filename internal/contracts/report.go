@@ -33,12 +33,22 @@ type Decision struct {
 }
 
 // Provenance accompanies every agent output. Without exact model and prompt
-// versions, evaluation results across runs are not comparable.
+// versions, and the settings the model ran with, evaluation results across
+// runs are not comparable.
 type Provenance struct {
 	Role          Role   `json:"role"`
 	PromptVersion string `json:"prompt_version"`
 	Model         string `json:"model"`
 	Provider      string `json:"provider"`
+
+	// Effort is the reasoning effort the role's route asked for. Empty
+	// means none was sent and the provider's default applied.
+	Effort string `json:"effort,omitempty"`
+
+	// TaskBudget is the token budget the model was told to work within.
+	// Zero means none was sent. It is advice to the model; the limits that
+	// stop an attempt are enforced by the platform.
+	TaskBudget int `json:"task_budget,omitempty"`
 }
 
 // Usage is the cost accounting for one session.
@@ -47,4 +57,10 @@ type Usage struct {
 	OutputTokens int     `json:"output_tokens"`
 	CostUSD      float64 `json:"cost_usd"`
 	Steps        int     `json:"steps"`
+
+	// CacheWriteTokens and CacheReadTokens are the parts of InputTokens
+	// written to and read from the provider's prompt cache. InputTokens
+	// already includes both, so adding them to it counts them twice.
+	CacheWriteTokens int `json:"cache_write_tokens"`
+	CacheReadTokens  int `json:"cache_read_tokens"`
 }

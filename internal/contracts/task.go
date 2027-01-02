@@ -30,6 +30,13 @@ type Constraints struct {
 	// MaxChangedLines caps the diff. Exceeding it fails the gate.
 	MaxChangedLines int `json:"max_changed_lines"`
 
+	// MaxChangedFiles caps the files touched, binary ones included, and
+	// MaxDiffBytes the size of the raw diff. Exceeding either fails the
+	// gate. Zero means the plan was approved before these fields existed:
+	// the gate still enforces both caps, but the agent is not told them.
+	MaxChangedFiles int   `json:"max_changed_files"`
+	MaxDiffBytes    int64 `json:"max_diff_bytes"`
+
 	// ProtectedPaths require explicit owner approval to change (FR-SEC8).
 	ProtectedPaths []string `json:"protected_paths"`
 
